@@ -3,7 +3,9 @@
 import { useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import {
-  getCurrentDayOfWeek,
+  getCurrentWorkoutDay,
+  getTodayDateKey,
+  getWeekStartKey,
   type ScreenView,
   type ThemeMode,
   type UserProfile,
@@ -26,6 +28,7 @@ type TurnstileTransition =
 export default function Home() {
   const [user, setUser] = useState<UserProfile>("akash");
   const [theme, setTheme] = useState<ThemeMode>("dark");
+  const [todayKey, setTodayKey] = useState("");
   const [screen, setScreen] = useState<ScreenView>({ type: "home" });
   const [transition, setTransition] =
     useState<TurnstileTransition>("forward-in");
@@ -41,6 +44,59 @@ export default function Home() {
     });
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const refreshToday = () => {
+      setTodayKey(getTodayDateKey());
+    };
+
+    const scheduleMidnightRefresh = () => {
+      if (midnightTimer) {
+        clearTimeout(midnightTimer);
+      }
+      const now = new Date();
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+        0,
+        0,
+        1,
+      );
+      const delayMs = Math.max(1000, nextMidnight.getTime() - now.getTime());
+      midnightTimer = setTimeout(() => {
+        refreshToday();
+        scheduleMidnightRefresh();
+      }, delayMs);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshToday();
+        scheduleMidnightRefresh();
+      }
+    };
+
+    const handleFocus = () => {
+      refreshToday();
+      scheduleMidnightRefresh();
+    };
+
+    refreshToday();
+    scheduleMidnightRefresh();
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      if (midnightTimer) {
+        clearTimeout(midnightTimer);
+      }
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
@@ -72,6 +128,8 @@ export default function Home() {
   };
 
   const workouts = useQuery(api.workouts.listByUser, { user });
+  const weekStartKey = todayKey ? getWeekStartKey(todayKey) : "";
+  const currentWorkoutDay = getCurrentWorkoutDay(workouts, weekStartKey);
 
   return (
     <main
@@ -81,6 +139,7 @@ export default function Home() {
       {screen.type === "home" && (
         <HomeScreen
           user={user}
+          currentDay={currentWorkoutDay}
           workouts={workouts}
           onSelectDay={(day) =>
             navigateWithTurnstile({ type: "day", day }, "forward")
@@ -89,7 +148,7 @@ export default function Home() {
             navigateWithTurnstile(
               {
                 type: "editSchedule",
-                initialDay: getCurrentDayOfWeek(),
+                initialDay: currentWorkoutDay,
                 returnTo: { type: "home" },
               },
               "forward",
@@ -104,6 +163,8 @@ export default function Home() {
         <DayWorkoutScreen
           user={user}
           day={screen.day}
+          todayKey={todayKey}
+          weekStartKey={weekStartKey}
           workouts={workouts}
           onEditDay={() =>
             navigateWithTurnstile(

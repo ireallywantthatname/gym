@@ -99,20 +99,6 @@ export const DAY_MAP: Record<DayOfWeek, DayConfig> = {
   saturday: DAYS[5],
 };
 
-const JS_DAY_TO_DAY_OF_WEEK: Record<number, DayOfWeek> = {
-  0: "monday",
-  1: "monday",
-  2: "tuesday",
-  3: "wednesday",
-  4: "thursday",
-  5: "friday",
-  6: "saturday",
-};
-
-export function getCurrentDayOfWeek(): DayOfWeek {
-  return JS_DAY_TO_DAY_OF_WEEK[new Date().getDay()] ?? "monday";
-}
-
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface WorkoutProgressItem {

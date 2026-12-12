@@ -8,28 +8,60 @@ import {
   DAY_MAP,
   type DayOfWeek,
   getTodayDateKey,
+  isWorkoutCompletedInWeek,
   type UserProfile,
 } from "./constants";
 
 interface DayWorkoutScreenProps {
   user: UserProfile;
   day: DayOfWeek;
+  todayKey: string;
+  weekStartKey: string;
   workouts: Doc<"workouts">[] | undefined;
   onEditDay: () => void;
   onBack: () => void;
 }
 
-function useWorkoutItemState(workout: Doc<"workouts">, todayKey: string) {
+function useWorkoutItemState(
+  workout: Doc<"workouts">,
+  todayKey: string,
+  weekStartKey: string,
+) {
   const updateNotes = useMutation(api.workouts.updateNotes);
-  const setCompletedMutation = useMutation(api.workouts.setCompleted);
+  const setCompletedMutation = useMutation(
+    api.workouts.setCompleted,
+  ).withOptimisticUpdate((localStore, args) => {
+    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
+      user: workout.user,
+    });
+    if (!currentWorkouts) {
+      return;
+    }
+    localStore.setQuery(
+      api.workouts.listByUser,
+      { user: workout.user },
+      currentWorkouts.map((item) => {
+        if (item._id !== args.id) {
+          return item;
+        }
+        if (args.completedDate === undefined) {
+          const next = { ...item };
+          delete next.lastCompletedDate;
+          return next;
+        }
+        return { ...item, lastCompletedDate: args.completedDate };
+      }),
+    );
+  });
 
   const [notes, setNotes] = useState(workout.notes);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedNotesRef = useRef(workout.notes);
 
-  const serverCompleted = workout.lastCompletedDate === todayKey;
-  const [isCompleted, setIsCompleted] = useState(serverCompleted);
-  const lastSyncedCompletedRef = useRef(serverCompleted);
+  const isCompleted = isWorkoutCompletedInWeek(
+    workout.lastCompletedDate,
+    weekStartKey,
+  );
 
   useEffect(() => {
     if (workout.notes !== lastSyncedNotesRef.current) {
@@ -37,13 +69,6 @@ function useWorkoutItemState(workout: Doc<"workouts">, todayKey: string) {
       lastSyncedNotesRef.current = workout.notes;
     }
   }, [workout.notes]);
-
-  useEffect(() => {
-    if (serverCompleted !== lastSyncedCompletedRef.current) {
-      setIsCompleted(serverCompleted);
-      lastSyncedCompletedRef.current = serverCompleted;
-    }
-  }, [serverCompleted]);
 
   const persistNotes = async (id: Id<"workouts">, nextNotes: string) => {
     if (nextNotes === lastSyncedNotesRef.current) {
@@ -72,16 +97,15 @@ function useWorkoutItemState(workout: Doc<"workouts">, todayKey: string) {
     void persistNotes(workout._id, notes);
   };
 
-  const handleToggleCompleted = async () => {
+  const handleToggleCompleted = () => {
     const nextCompleted = !isCompleted;
-    setIsCompleted(nextCompleted);
-    lastSyncedCompletedRef.current = nextCompleted;
-    try {
-      await setCompletedMutation({
-        id: workout._id,
-        completedDate: nextCompleted ? todayKey : undefined,
-      });
-    } catch {}
+    const completedDate = nextCompleted
+      ? todayKey || getTodayDateKey()
+      : undefined;
+    void setCompletedMutation({
+      id: workout._id,
+      completedDate,
+    }).catch(() => {});
   };
 
   return {
@@ -139,6 +163,7 @@ interface WorkoutAccordionItemProps {
   index: number;
   accentColor: string;
   todayKey: string;
+  weekStartKey: string;
   isExpanded: boolean;
   onToggle: () => void;
 }
@@ -148,6 +173,7 @@ function WorkoutAccordionItem({
   index,
   accentColor,
   todayKey,
+  weekStartKey,
   isExpanded,
   onToggle,
 }: WorkoutAccordionItemProps) {
@@ -157,7 +183,7 @@ function WorkoutAccordionItem({
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
-  } = useWorkoutItemState(workout, todayKey);
+  } = useWorkoutItemState(workout, todayKey, weekStartKey);
 
   return (
     <article
@@ -227,6 +253,8 @@ function WorkoutAccordionItem({
 export function DayWorkoutScreen({
   user,
   day,
+  todayKey,
+  weekStartKey,
   workouts,
   onEditDay,
   onBack,
@@ -235,14 +263,9 @@ export function DayWorkoutScreen({
   const accentColor = dayConfig.colors[user];
   const isLoading = workouts === undefined;
   const dayWorkouts = (workouts ?? []).filter((w) => w.day === day);
-  const [todayKey, setTodayKey] = useState(() => getTodayDateKey());
 
   const [expandedId, setExpandedId] = useState<Id<"workouts"> | null>(null);
   const initializedRef = useRef(false);
-
-  useEffect(() => {
-    setTodayKey(getTodayDateKey());
-  }, []);
 
   useEffect(() => {
     if (!initializedRef.current && dayWorkouts.length > 0) {
@@ -332,6 +355,7 @@ export function DayWorkoutScreen({
               index={idx}
               accentColor={accentColor}
               todayKey={todayKey}
+              weekStartKey={weekStartKey}
               isExpanded={expandedId === workout._id}
               onToggle={() => {
                 setExpandedId((prev) =>

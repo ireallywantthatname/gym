@@ -13,12 +13,12 @@ import {
   DAYS,
   type DayOfWeek,
   EDIT_TILE_COLORS,
-  getCurrentDayOfWeek,
   type UserProfile,
 } from "./constants";
 
 interface HomeScreenProps {
   user: UserProfile;
+  currentDay: DayOfWeek;
   workouts: Doc<"workouts">[] | undefined;
   onSelectDay: (day: DayOfWeek) => void;
   onOpenScheduleEditor: () => void;
@@ -50,13 +50,13 @@ function randomBetween(minMs: number, maxMs: number): number {
 
 export function HomeScreen({
   user,
+  currentDay,
   workouts,
   onSelectDay,
   onOpenScheduleEditor,
   onToggleTheme,
   onSwitchUser,
 }: HomeScreenProps) {
-  const [currentDay, setCurrentDay] = useState<DayOfWeek>("monday");
   const [turns, setTurns] = useState<Record<DayOfWeek, number>>(INITIAL_TURNS);
   const [backText, setBackText] =
     useState<Record<DayOfWeek, string>>(INITIAL_BACK_TEXT);
@@ -64,10 +64,6 @@ export function HomeScreen({
   const [flipUser, setFlipUser] = useState(false);
 
   const nextUser: UserProfile = user === "akash" ? "achini" : "akash";
-
-  useEffect(() => {
-    setCurrentDay(getCurrentDayOfWeek());
-  }, []);
 
   const orderedDays = useMemo(() => {
     const todayConfig = DAY_MAP[currentDay];
