@@ -11,6 +11,7 @@ import {
   isWorkoutCompletedInWeek,
   type UserProfile,
 } from "./constants";
+import { EXERCISE_SLOTS, type ExerciseSlot } from "./searchParams";
 
 interface DayWorkoutScreenProps {
   user: UserProfile;
@@ -18,6 +19,8 @@ interface DayWorkoutScreenProps {
   todayKey: string;
   weekStartKey: string;
   workouts: Doc<"workouts">[] | undefined;
+  exercise: ExerciseSlot | null;
+  onChangeExercise: (exercise: ExerciseSlot | null) => void;
   onEditDay: () => void;
   onBack: () => void;
 }
@@ -250,12 +253,31 @@ function WorkoutAccordionItem({
   );
 }
 
+function getExpandedWorkoutId(
+  dayWorkouts: readonly Doc<"workouts">[],
+  exercise: ExerciseSlot | null,
+): Id<"workouts"> | null {
+  if (dayWorkouts.length === 0 || exercise === "none") {
+    return null;
+  }
+  if (exercise !== null) {
+    const targetOrder = Number(exercise) - 1;
+    const matched = dayWorkouts.find((w) => w.order === targetOrder);
+    if (matched) {
+      return matched._id;
+    }
+  }
+  return dayWorkouts[0]._id;
+}
+
 export function DayWorkoutScreen({
   user,
   day,
   todayKey,
   weekStartKey,
   workouts,
+  exercise,
+  onChangeExercise,
   onEditDay,
   onBack,
 }: DayWorkoutScreenProps) {
@@ -263,16 +285,7 @@ export function DayWorkoutScreen({
   const accentColor = dayConfig.colors[user];
   const isLoading = workouts === undefined;
   const dayWorkouts = (workouts ?? []).filter((w) => w.day === day);
-
-  const [expandedId, setExpandedId] = useState<Id<"workouts"> | null>(null);
-  const initializedRef = useRef(false);
-
-  useEffect(() => {
-    if (!initializedRef.current && dayWorkouts.length > 0) {
-      setExpandedId(dayWorkouts[0]._id);
-      initializedRef.current = true;
-    }
-  }, [dayWorkouts]);
+  const expandedId = getExpandedWorkoutId(dayWorkouts, exercise);
 
   return (
     <section
@@ -358,9 +371,19 @@ export function DayWorkoutScreen({
               weekStartKey={weekStartKey}
               isExpanded={expandedId === workout._id}
               onToggle={() => {
-                setExpandedId((prev) =>
-                  prev === workout._id ? null : workout._id,
-                );
+                if (expandedId === workout._id) {
+                  onChangeExercise("none");
+                  return;
+                }
+                if (workout._id === dayWorkouts[0]?._id) {
+                  onChangeExercise(null);
+                  return;
+                }
+                const nextSlot =
+                  workout.order >= 0 && workout.order < 7
+                    ? EXERCISE_SLOTS[workout.order + 1]
+                    : undefined;
+                onChangeExercise(nextSlot ?? null);
               }}
             />
           ))}

@@ -18,7 +18,10 @@ import {
 } from "@/components/gym/db";
 import { EditScheduleCarouselScreen } from "@/components/gym/EditScheduleCarouselScreen";
 import { HomeScreen } from "@/components/gym/HomeScreen";
-import { gymSearchParams } from "@/components/gym/searchParams";
+import {
+  type ExerciseSlot,
+  gymSearchParams,
+} from "@/components/gym/searchParams";
 import { api } from "../../../convex/_generated/api";
 
 type TurnstileTransition =
@@ -223,6 +226,10 @@ export function GymApp() {
     void setNav({ day: nextDay }, { history: "replace" });
   };
 
+  const handleChangeExercise = (nextExercise: ExerciseSlot | null) => {
+    void setNav({ exercise: nextExercise }, { history: "replace" });
+  };
+
   return (
     <main
       data-transition={transition}
@@ -249,6 +256,8 @@ export function GymApp() {
           todayKey={todayKey}
           weekStartKey={weekStartKey}
           workouts={workouts}
+          exercise={nav.exercise}
+          onChangeExercise={handleChangeExercise}
           onEditDay={() => navigateForward("edit", resolvedDay)}
           onBack={navigateBack}
         />
