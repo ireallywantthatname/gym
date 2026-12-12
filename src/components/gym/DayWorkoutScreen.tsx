@@ -239,8 +239,8 @@ function WorkoutAccordionItem({
                 onChange={(e) => handleNotesChange(e.target.value)}
                 onBlur={handleBlur}
                 rows={3}
-                placeholder="eg: 10Kg each last time, make sure to keep the back straight."
-                className="w-full resize-none bg-transparent text-sm leading-relaxed text-[var(--metro-fg)] placeholder:text-[var(--metro-fg-muted)] tabular-nums text-pretty focus:outline-none"
+                placeholder="add notes..."
+                className="w-full resize-none bg-transparent text-sm leading-relaxed text-[var(--metro-fg)] placeholder:text-[var(--metro-fg-muted)] placeholder:opacity-70 tabular-nums text-pretty focus:outline-none"
               />
             </div>
           </div>
