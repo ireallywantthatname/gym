@@ -15,15 +15,6 @@ export const WORKOUT_SLOTS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export type ThemeMode = "dark" | "light";
 
-export type ScreenView =
-  | { type: "home" }
-  | { type: "day"; day: DayOfWeek }
-  | {
-      type: "editSchedule";
-      initialDay: DayOfWeek;
-      returnTo?: { type: "home" } | { type: "day"; day: DayOfWeek };
-    };
-
 export interface DayConfig {
   id: DayOfWeek;
   label: string;

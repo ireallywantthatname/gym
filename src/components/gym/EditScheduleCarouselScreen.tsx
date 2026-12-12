@@ -4,14 +4,19 @@ import { useMutation } from "convex/react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import { DAY_MAP, DAYS, type DayOfWeek, type UserProfile } from "./constants";
-
-const WORKOUT_SLOTS = [0, 1, 2, 3, 4, 5, 6] as const;
+import {
+  DAY_MAP,
+  DAYS,
+  type DayOfWeek,
+  type UserProfile,
+  WORKOUT_SLOTS,
+} from "./constants";
 
 interface EditScheduleCarouselScreenProps {
   user: UserProfile;
-  initialDay: DayOfWeek;
+  day: DayOfWeek;
   workouts: Doc<"workouts">[] | undefined;
+  onChangeDay: (day: DayOfWeek) => void;
   onBack: () => void;
 }
 
@@ -52,9 +57,7 @@ function WorkoutSlotBlock({
         name: nextName,
       });
       lastSyncedNameRef.current = nextName;
-    } catch {
-      // Ignore transient errors; next keystroke or blur will retry
-    }
+    } catch {}
   };
 
   const handleChange = (value: string) => {
@@ -121,23 +124,56 @@ function DayScheduleSlide({ user, day, workouts }: DayScheduleSlideProps) {
 
 export function EditScheduleCarouselScreen({
   user,
-  initialDay,
+  day,
   workouts,
+  onChangeDay,
   onBack,
 }: EditScheduleCarouselScreenProps) {
-  const [activeDay, setActiveDay] = useState<DayOfWeek>(initialDay);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const initializedScrollRef = useRef(false);
+  const lastReportedDayRef = useRef<DayOfWeek>(day);
+  const programmaticTargetIndexRef = useRef<number | null>(null);
+  const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   useEffect(() => {
     const container = carouselRef.current;
-    if (!container || initializedScrollRef.current) return;
-    const index = DAYS.findIndex((d) => d.id === initialDay);
-    if (index >= 0) {
+    if (!container) return;
+    const index = DAYS.findIndex((d) => d.id === day);
+    if (index < 0) return;
+
+    if (!initializedScrollRef.current) {
       container.scrollLeft = index * container.clientWidth;
+      initializedScrollRef.current = true;
+      lastReportedDayRef.current = day;
+      return;
     }
-    initializedScrollRef.current = true;
-  }, [initialDay]);
+
+    if (day !== lastReportedDayRef.current) {
+      lastReportedDayRef.current = day;
+      container.scrollTo({
+        left: index * container.clientWidth,
+        behavior: "smooth",
+      });
+    }
+  }, [day]);
+
+  useEffect(() => {
+    return () => {
+      if (programmaticTimerRef.current) {
+        clearTimeout(programmaticTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearProgrammaticTarget = () => {
+    programmaticTargetIndexRef.current = null;
+    if (programmaticTimerRef.current) {
+      clearTimeout(programmaticTimerRef.current);
+      programmaticTimerRef.current = null;
+    }
+  };
 
   const scrollToDayIndex = (index: number) => {
     const container = carouselRef.current;
@@ -145,8 +181,19 @@ export function EditScheduleCarouselScreen({
     const clampedIndex = Math.max(0, Math.min(DAYS.length - 1, index));
     const targetDay = DAYS[clampedIndex]?.id;
     if (targetDay) {
-      setActiveDay(targetDay);
+      lastReportedDayRef.current = targetDay;
+      if (targetDay !== day) {
+        onChangeDay(targetDay);
+      }
     }
+    programmaticTargetIndexRef.current = clampedIndex;
+    if (programmaticTimerRef.current) {
+      clearTimeout(programmaticTimerRef.current);
+    }
+    programmaticTimerRef.current = setTimeout(() => {
+      programmaticTargetIndexRef.current = null;
+      programmaticTimerRef.current = null;
+    }, 450);
     container.scrollTo({
       left: clampedIndex * container.clientWidth,
       behavior: "smooth",
@@ -158,21 +205,27 @@ export function EditScheduleCarouselScreen({
     if (!container || container.clientWidth === 0) return;
     const index = Math.round(container.scrollLeft / container.clientWidth);
     const clampedIndex = Math.max(0, Math.min(DAYS.length - 1, index));
+    if (programmaticTargetIndexRef.current !== null) {
+      if (clampedIndex === programmaticTargetIndexRef.current) {
+        clearProgrammaticTarget();
+      }
+      return;
+    }
     const nextDay = DAYS[clampedIndex]?.id;
-    if (nextDay && nextDay !== activeDay) {
-      setActiveDay(nextDay);
+    if (nextDay && nextDay !== lastReportedDayRef.current) {
+      lastReportedDayRef.current = nextDay;
+      onChangeDay(nextDay);
     }
   };
 
-  const activeDayConfig = DAY_MAP[activeDay];
-  const activeDayIndex = DAYS.findIndex((d) => d.id === activeDay);
+  const activeDayConfig = DAY_MAP[day];
+  const activeDayIndex = DAYS.findIndex((d) => d.id === day);
 
   return (
     <section
       aria-label="edit workout schedule"
       className="flex h-dvh w-full max-w-md mx-auto flex-col pt-3.5 select-none"
     >
-      {/* Top Header: Back button + 'edit [monday]' dynamic block */}
       <header
         style={{ "--metro-i": 0 } as CSSProperties}
         className="metro-item flex items-stretch gap-2.5 px-3.5 pb-3.5"
@@ -207,10 +260,11 @@ export function EditScheduleCarouselScreen({
         </div>
       </header>
 
-      {/* Horizontal Scroll-Snap Carousel with 7 fixed workout blocks per day */}
       <div
         ref={carouselRef}
         onScroll={handleScroll}
+        onPointerDown={clearProgrammaticTarget}
+        onTouchStart={clearProgrammaticTarget}
         className="no-scrollbar flex flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
       >
         {DAYS.map((dayConfig) => {
@@ -228,7 +282,6 @@ export function EditScheduleCarouselScreen({
         })}
       </div>
 
-      {/* Bottom Metro Day Stepper */}
       <div
         style={{ "--metro-i": 8 } as CSSProperties}
         className="metro-item flex items-center justify-between gap-2.5 px-3.5 pt-2.5 pb-4"
@@ -257,7 +310,7 @@ export function EditScheduleCarouselScreen({
 
         <div className="flex flex-1 items-center justify-center gap-1.5">
           {DAYS.map((dayConfig, idx) => {
-            const isActive = dayConfig.id === activeDay;
+            const isActive = dayConfig.id === day;
             return (
               <button
                 key={dayConfig.id}
