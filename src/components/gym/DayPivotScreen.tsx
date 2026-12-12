@@ -7,13 +7,11 @@ import {
   DAYS,
   type DayOfWeek,
   type ThemeMode,
-  USER_ACCENTS,
   type UserProfile,
 } from "./constants";
 import {
   type AppBarButtonItem,
   type AppBarMenuItem,
-  BackIcon,
   EditIcon,
   MetroAppBar,
 } from "./MetroAppBar";
@@ -168,12 +166,6 @@ export function DayPivotScreen({
 
   const appBarButtons: AppBarButtonItem[] = [
     {
-      id: "back",
-      label: "back",
-      icon: <BackIcon />,
-      onClick: onBack,
-    },
-    {
       id: "edit",
       label: "edit",
       icon: <EditIcon />,
@@ -190,14 +182,17 @@ export function DayPivotScreen({
     {
       id: "switch-user",
       label: `switch to ${nextUser}`,
-      detail: USER_ACCENTS[nextUser].accentName,
       onClick: onSwitchUser,
     },
     {
       id: "toggle-theme",
       label: theme === "dark" ? "light theme" : "dark theme",
-      detail: theme === "dark" ? "white" : "black",
       onClick: onToggleTheme,
+    },
+    {
+      id: "back-hub",
+      label: "back to gym",
+      onClick: onBack,
     },
   ];
 
@@ -208,10 +203,10 @@ export function DayPivotScreen({
     >
       <MetroPivotHeader
         appTitle="gym"
-        userLabel={user}
         items={DAY_PIVOT_ITEMS}
         activeId={day}
         onSelect={handleSelectDay}
+        onAppTitleClick={onBack}
       />
 
       <div

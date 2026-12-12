@@ -2,21 +2,13 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import {
-  DAY_MAP,
-  type DayOfWeek,
-  type ThemeMode,
-  USER_ACCENTS,
-  type UserProfile,
-} from "./constants";
+import type { DayOfWeek, ThemeMode, UserProfile } from "./constants";
 import {
   type AppBarButtonItem,
   type AppBarMenuItem,
   CheckIcon,
   EditIcon,
   MetroAppBar,
-  ProfileIcon,
-  ThemeIcon,
 } from "./MetroAppBar";
 import { MetroPivotHeader, type PivotHeaderItem } from "./MetroPivotHeader";
 import { ScheduleEditorPanel } from "./ScheduleEditorPanel";
@@ -189,35 +181,21 @@ export function PivotHubScreen({
         }
       : {
           id: "edit",
-          label: "schedule",
+          label: "edit",
           icon: <EditIcon />,
           onClick: () => onEditSpecificDay(currentDay),
         },
-    {
-      id: "user",
-      label: nextUser,
-      icon: <ProfileIcon />,
-      onClick: onSwitchUser,
-    },
-    {
-      id: "theme",
-      label: theme === "dark" ? "light" : "dark",
-      icon: <ThemeIcon />,
-      onClick: onToggleTheme,
-    },
   ];
 
   const appBarMenuItems: AppBarMenuItem[] = [
     {
       id: "switch-user",
       label: `switch to ${nextUser}`,
-      detail: USER_ACCENTS[nextUser].accentName,
       onClick: onSwitchUser,
     },
     {
       id: "toggle-theme",
       label: theme === "dark" ? "light theme" : "dark theme",
-      detail: theme === "dark" ? "white" : "black",
       onClick: onToggleTheme,
     },
     ...(activePivot !== "today"
@@ -225,7 +203,6 @@ export function PivotHubScreen({
           {
             id: "go-today",
             label: "go to today",
-            detail: DAY_MAP[currentDay].label,
             onClick: () => handleSelectPivot("today"),
           },
         ]
@@ -235,7 +212,6 @@ export function PivotHubScreen({
           {
             id: "open-schedule",
             label: "edit schedule",
-            detail: DAY_MAP[editDay].shortLabel,
             onClick: () => onEditSpecificDay(editDay),
           },
         ]
@@ -249,7 +225,6 @@ export function PivotHubScreen({
     >
       <MetroPivotHeader
         appTitle="gym"
-        userLabel={user}
         items={PIVOT_ITEMS}
         activeId={activePivot}
         onSelect={handleSelectPivot}

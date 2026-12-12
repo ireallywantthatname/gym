@@ -9,7 +9,6 @@ import {
 } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
 import {
-  DAY_MAP,
   DAYS,
   type DayOfWeek,
   isWorkoutCompletedInWeek,
@@ -56,12 +55,6 @@ export function WeekLiveTiles({
   const [turns, setTurns] = useState<Record<DayOfWeek, number>>(INITIAL_TURNS);
   const [backText, setBackText] =
     useState<Record<DayOfWeek, string>>(INITIAL_BACK_TEXT);
-
-  const orderedDays = useMemo(() => {
-    const todayConfig = DAY_MAP[currentDay];
-    const remaining = DAYS.filter((d) => d.id !== currentDay);
-    return [todayConfig, ...remaining];
-  }, [currentDay]);
 
   const statsByDay = useMemo(() => {
     const grouped: Record<
@@ -212,7 +205,7 @@ export function WeekLiveTiles({
         aria-label="weekly workout tiles"
         className="grid grid-cols-2 gap-2.5"
       >
-        {orderedDays.map((day, idx) => {
+        {DAYS.map((day, idx) => {
           const isCurrentDay = day.id === currentDay;
           const stats = statsByDay[day.id];
           const total = stats.names.length;
@@ -235,9 +228,7 @@ export function WeekLiveTiles({
             <div
               key={day.id}
               style={{ "--metro-i": idx } as CSSProperties}
-              className={`metro-item metro-live-scene h-[144px] ${
-                isCurrentDay ? "col-span-2" : "col-span-1"
-              }`}
+              className="metro-item metro-live-scene aspect-square"
             >
               <button
                 type="button"
@@ -254,13 +245,11 @@ export function WeekLiveTiles({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        {isCurrentDay && (
-                          <span className="block line-clamp-2 text-[1.5rem] font-light leading-[1.15] tracking-[-0.015em] tabular-nums">
-                            {isEmpty
-                              ? "rest day"
-                              : allDone
-                                ? "all done this week"
-                                : (stats.nextIncomplete ?? stats.names[0])}
+                        {isCurrentDay && !isEmpty && (
+                          <span className="block line-clamp-3 text-[1rem] font-light leading-[1.2] tracking-[-0.01em] tabular-nums">
+                            {allDone
+                              ? "all done"
+                              : (stats.nextIncomplete ?? stats.names[0])}
                           </span>
                         )}
                       </div>
@@ -288,29 +277,16 @@ export function WeekLiveTiles({
                       )}
                     </div>
 
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[0.875rem] font-normal lowercase leading-none">
-                        {day.label}
-                      </span>
-                      {isCurrentDay && (
-                        <span className="text-[0.875rem] font-semibold lowercase leading-none opacity-85">
-                          up next
-                        </span>
-                      )}
-                    </div>
+                    <span className="text-[0.875rem] font-normal lowercase leading-none">
+                      {day.label}
+                    </span>
                   </div>
 
                   <div
                     aria-hidden="true"
                     className={`metro-live-face metro-live-face-back flex flex-col justify-between p-3.5 ${faceColorClass}`}
                   >
-                    <span
-                      className={`break-words font-light leading-[1.2] tracking-[-0.015em] tabular-nums ${
-                        isCurrentDay
-                          ? "line-clamp-3 text-[1.5rem]"
-                          : "line-clamp-3 text-[1rem]"
-                      }`}
-                    >
+                    <span className="line-clamp-3 break-words text-[1rem] font-light leading-[1.2] tracking-[-0.01em] tabular-nums">
                       {preview}
                     </span>
                     <span className="text-[0.875rem] font-normal lowercase leading-none opacity-85">

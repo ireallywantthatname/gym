@@ -115,7 +115,7 @@ function WorkoutSlotInput({
         onBlur={handleBlur}
         placeholder={`exercise ${slot + 1}`}
         aria-label={`${day} exercise ${slot + 1}`}
-        className="metro-input h-12 w-full px-3 text-[1rem] font-normal leading-none"
+        className="metro-input h-11 w-full px-3 text-[1rem] font-normal leading-none"
       />
     </div>
   );
@@ -127,46 +127,62 @@ export function ScheduleEditorPanel({
   workouts,
   onChangeDay,
 }: ScheduleEditorPanelProps) {
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const dayConfig = DAY_MAP[day];
   const dayWorkouts = workouts.filter((w) => w.day === day);
   const filledCount = dayWorkouts.filter((w) => w.name.trim()).length;
 
   return (
-    <div className="px-5 pt-1 pb-6">
-      <div
-        role="tablist"
-        aria-label="select day to edit"
-        className="flex items-center justify-between gap-2 border-b border-[var(--metro-divider)] pb-3"
-      >
-        {DAYS.map((item) => {
-          const isActive = item.id === day;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onChangeDay(item.id)}
-              className={`relative py-1 text-[1rem] lowercase leading-none transition-colors duration-140 focus-visible:outline-2 focus-visible:outline-[var(--metro-accent)] focus-visible:outline-offset-2 ${
-                isActive
-                  ? "font-semibold text-[var(--metro-accent-text)]"
-                  : "font-normal text-[var(--metro-fg-dim)] hover:text-[var(--metro-fg-sub)]"
-              }`}
-            >
-              {item.shortLabel}
-              {isActive && (
-                <span className="absolute right-0 -bottom-[13px] left-0 h-[2px] bg-[var(--metro-accent)]" />
-              )}
-            </button>
-          );
-        })}
-      </div>
+    <div className="px-5 pt-0.5 pb-6">
+      <div className="pb-4">
+        <span className="block pb-1.5 text-[0.875rem] font-normal lowercase leading-none text-[var(--metro-fg-sub)]">
+          day
+        </span>
 
-      <div className="flex items-baseline justify-between gap-3 pt-4 pb-3.5">
-        <h2 className="text-[1rem] font-semibold lowercase leading-none text-[var(--metro-fg)]">
-          {dayConfig.label}
-        </h2>
-        <p className="text-[0.875rem] font-normal lowercase leading-none text-[var(--metro-fg-sub)] tabular-nums">
+        <div className="border-2 border-[var(--metro-fg)] bg-[var(--metro-bg)]">
+          {!isPickerOpen ? (
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={false}
+              onClick={() => setIsPickerOpen(true)}
+              className="metro-tilt block w-full px-3 py-2 text-left text-[1.5rem] font-light lowercase leading-tight text-[var(--metro-fg)]"
+            >
+              {dayConfig.label}
+            </button>
+          ) : (
+            <div
+              role="listbox"
+              aria-label="select day"
+              className="flex flex-col py-1"
+            >
+              {DAYS.map((item) => {
+                const isSelected = item.id === day;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onChangeDay(item.id);
+                      setIsPickerOpen(false);
+                    }}
+                    className={`metro-tilt block w-full px-3 py-2 text-left text-[1.5rem] lowercase leading-tight transition-colors duration-140 ${
+                      isSelected
+                        ? "font-normal text-[var(--metro-accent-text)]"
+                        : "font-light text-[var(--metro-fg)]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <p className="pt-2.5 text-[0.875rem] font-normal lowercase leading-none text-[var(--metro-fg-sub)] tabular-nums">
           {filledCount} of {WORKOUT_SLOTS.length} slots
         </p>
       </div>
