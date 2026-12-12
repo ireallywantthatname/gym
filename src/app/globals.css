@@ -11,12 +11,12 @@
   --metro-border-control: rgba(255, 255, 255, 0.85);
   --metro-divider: rgba(255, 255, 255, 0.16);
   --metro-scrim: rgba(0, 0, 0, 0.65);
-  --metro-input-bg: #000000;
-  --metro-input-fg: #ffffff;
-  --metro-input-border: rgba(255, 255, 255, 0.72);
+  --metro-input-bg: #bfbfbf;
+  --metro-input-fg: #000000;
+  --metro-input-border: #bfbfbf;
   --metro-input-focus-bg: #ffffff;
   --metro-input-focus-fg: #000000;
-  --metro-input-placeholder: rgba(255, 255, 255, 0.45);
+  --metro-input-placeholder: rgba(0, 0, 0, 0.52);
   --metro-input-focus-placeholder: rgba(0, 0, 0, 0.45);
 }
 
@@ -30,12 +30,12 @@
   --metro-border-control: rgba(0, 0, 0, 0.85);
   --metro-divider: rgba(0, 0, 0, 0.14);
   --metro-scrim: rgba(255, 255, 255, 0.72);
-  --metro-input-bg: #ffffff;
+  --metro-input-bg: #d9d9d9;
   --metro-input-fg: #000000;
-  --metro-input-border: rgba(0, 0, 0, 0.68);
+  --metro-input-border: #d9d9d9;
   --metro-input-focus-bg: #ffffff;
   --metro-input-focus-fg: #000000;
-  --metro-input-placeholder: rgba(0, 0, 0, 0.45);
+  --metro-input-placeholder: rgba(0, 0, 0, 0.52);
   --metro-input-focus-placeholder: rgba(0, 0, 0, 0.45);
 }
 
