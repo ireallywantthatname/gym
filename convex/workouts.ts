@@ -1,6 +1,25 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import schema, { dayValidator, userValidator } from "./schema";
+
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function getUtcWeekStartKey(timestampMs: number): string {
+  const now = new Date(timestampMs);
+  const utcDay = now.getUTCDay();
+  const offsetFromMonday = utcDay === 0 ? -6 : 1 - utcDay;
+  const monday = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + offsetFromMonday,
+    ),
+  );
+  const year = monday.getUTCFullYear();
+  const month = String(monday.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(monday.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export const listByUser = query({
   args: {
@@ -77,7 +96,7 @@ export const updateNotes = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const existing = await ctx.db.get(args.id);
+    const existing = await ctx.db.get("workouts", args.id);
     if (!existing) {
       return null;
     }
@@ -95,13 +114,38 @@ export const setCompleted = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const existing = await ctx.db.get(args.id);
+    if (
+      args.completedDate !== undefined &&
+      !DATE_KEY_PATTERN.test(args.completedDate)
+    ) {
+      throw new Error("Invalid completedDate format");
+    }
+    const existing = await ctx.db.get("workouts", args.id);
     if (!existing) {
       return null;
     }
     await ctx.db.patch("workouts", args.id, {
       lastCompletedDate: args.completedDate,
     });
+    return null;
+  },
+});
+
+export const clearPreviousWeekCompletions = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const currentWeekStartKey = getUtcWeekStartKey(Date.now());
+    for await (const workout of ctx.db.query("workouts")) {
+      if (
+        workout.lastCompletedDate !== undefined &&
+        workout.lastCompletedDate < currentWeekStartKey
+      ) {
+        await ctx.db.patch("workouts", workout._id, {
+          lastCompletedDate: undefined,
+        });
+      }
+    }
     return null;
   },
 });
