@@ -1,12 +1,17 @@
-export type UserProfile = "akash" | "achini";
+export const USER_PROFILES = ["akash", "achini"] as const;
+export type UserProfile = (typeof USER_PROFILES)[number];
 
-export type DayOfWeek =
-  | "monday"
-  | "tuesday"
-  | "wednesday"
-  | "thursday"
-  | "friday"
-  | "saturday";
+export const DAY_IDS = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
+export type DayOfWeek = (typeof DAY_IDS)[number];
+
+export const WORKOUT_SLOTS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export type ThemeMode = "dark" | "light";
 
