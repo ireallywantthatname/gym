@@ -14,23 +14,23 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
-    "@opennextjs/cloudflare": "^1.20.14",
-    "convex": "^1.48.0",
+    "@opennextjs/cloudflare": "^1.21.0",
+    "convex": "^1.51.2",
     "dexie": "^4.4.7",
-    "next": "^16.5.0-canary.31",
+    "next": "^16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.4",
-    "@tailwindcss/turbopack": "^4",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19",
+    "@biomejs/biome": "2.6.10",
+    "@tailwindcss/turbopack": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
-    "tailwindcss": "^4",
-    "typescript": "^7.1.0-dev.20261029.1",
-    "wrangler": "^4.156.0"
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.0-dev.20261202.1",
+    "wrangler": "^4.173.1"
   },
   "packageManager": "bun@1.4.3",
   "ignoreScripts": [
