@@ -11,24 +11,34 @@ import {
   type ThemeMode,
   type UserProfile,
 } from "@/components/gym/constants";
-import { DayWorkoutScreen } from "@/components/gym/DayWorkoutScreen";
+import { DayPivotScreen } from "@/components/gym/DayPivotScreen";
 import {
   loadDevicePreferences,
   saveDevicePreferences,
 } from "@/components/gym/db";
-import { EditScheduleCarouselScreen } from "@/components/gym/EditScheduleCarouselScreen";
-import { HomeScreen } from "@/components/gym/HomeScreen";
+import { MetroProgressBar } from "@/components/gym/MetroProgressBar";
+import { PivotHubScreen } from "@/components/gym/PivotHubScreen";
 import {
   type ExerciseSlot,
   gymSearchParams,
+  type HubPivot,
 } from "@/components/gym/searchParams";
 import { api } from "../../../convex/_generated/api";
 
 type TurnstileTransition =
+  | "idle"
   | "forward-in"
   | "forward-out"
   | "back-in"
   | "back-out";
+
+function applyThemeColorMeta(theme: ThemeMode) {
+  const color = theme === "dark" ? "#000000" : "#ffffff";
+  const existing = document.querySelector('meta[name="theme-color"]');
+  if (existing) {
+    existing.setAttribute("content", color);
+  }
+}
 
 export function GymApp() {
   const [nav, setNav] = useQueryStates(gymSearchParams);
@@ -40,20 +50,19 @@ export function GymApp() {
     theme: "dark",
   });
   const [todayKey, setTodayKey] = useState("");
-  const [transition, setTransition] =
-    useState<TurnstileTransition>("forward-in");
+  const [transition, setTransition] = useState<TurnstileTransition>("idle");
 
   const activeUser: UserProfile = nav.user ?? devicePrefs.user;
   const workouts = useQuery(api.workouts.listByUser, { user: activeUser });
   const weekStartKey = todayKey ? getWeekStartKey(todayKey) : "";
   const currentWorkoutDay = getCurrentWorkoutDay(workouts, weekStartKey);
   const resolvedDay: DayOfWeek = nav.day ?? currentWorkoutDay;
-  const screenKey = nav.view === "day" ? `day:${resolvedDay}` : nav.view;
-  const viewDepth = nav.view === "home" ? 0 : nav.view === "day" ? 1 : 2;
+  const isDayView = nav.view === "day";
+  const activePivot: HubPivot = nav.view === "day" ? "today" : nav.view;
+  const viewDepth = isDayView ? 1 : 0;
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pushedDepthRef = useRef(0);
-  const prevScreenKeyRef = useRef(screenKey);
   const prevDepthRef = useRef(viewDepth);
   const pendingInRef = useRef<"forward-in" | "back-in" | null>(null);
   const urlUserRef = useRef<UserProfile | null>(nav.user);
@@ -67,6 +76,7 @@ export function GymApp() {
       if (!active) return;
       setDevicePrefs({ user: prefs.user, theme: prefs.theme });
       document.documentElement.setAttribute("data-theme", prefs.theme);
+      applyThemeColorMeta(prefs.theme);
       if (urlUserRef.current === null) {
         void setNavRef.current({ user: prefs.user }, { history: "replace" });
       }
@@ -75,6 +85,10 @@ export function GymApp() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-user", activeUser);
+  }, [activeUser]);
 
   useEffect(() => {
     let midnightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -138,11 +152,10 @@ export function GymApp() {
   }, []);
 
   useLayoutEffect(() => {
-    if (prevScreenKeyRef.current === screenKey) {
+    const prevDepth = prevDepthRef.current;
+    if (prevDepth === viewDepth) {
       return;
     }
-    const prevDepth = prevDepthRef.current;
-    prevScreenKeyRef.current = screenKey;
     prevDepthRef.current = viewDepth;
 
     if (pendingInRef.current) {
@@ -156,14 +169,12 @@ export function GymApp() {
       pushedDepthRef.current = Math.max(0, pushedDepthRef.current - 1);
       setTransition("back-in");
     } else {
-      if (viewDepth > prevDepth) {
-        pushedDepthRef.current += 1;
-      }
+      pushedDepthRef.current += 1;
       setTransition("forward-in");
     }
-  }, [screenKey, viewDepth]);
+  }, [viewDepth]);
 
-  const navigateForward = (nextView: "day" | "edit", nextDay: DayOfWeek) => {
+  const navigateToDay = (nextDay: DayOfWeek) => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
@@ -174,13 +185,13 @@ export function GymApp() {
       pendingInRef.current = "forward-in";
       void setNav(
         {
-          view: nextView,
+          view: "day",
           day: nextDay,
           exercise: null,
         },
         { history: "push" },
       );
-    }, 150);
+    }, 140);
   };
 
   const navigateBack = () => {
@@ -198,13 +209,63 @@ export function GymApp() {
       }
       void setNav(
         {
-          view: "home",
+          view: "week",
           day: null,
           exercise: null,
         },
         { history: "replace" },
       );
-    }, 150);
+    }, 140);
+  };
+
+  const navigateToScheduleDay = (targetDay: DayOfWeek) => {
+    if (isDayView) {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+      setTransition("back-out");
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        pendingInRef.current = "back-in";
+        pushedDepthRef.current = Math.max(0, pushedDepthRef.current - 1);
+        void setNav(
+          {
+            view: "schedule",
+            day: targetDay,
+            exercise: null,
+          },
+          { history: "replace" },
+        );
+      }, 140);
+      return;
+    }
+
+    void setNav(
+      {
+        view: "schedule",
+        day: targetDay,
+        exercise: null,
+      },
+      { history: "replace" },
+    );
+  };
+
+  const handleChangePivot = (nextPivot: HubPivot) => {
+    void setNav(
+      {
+        view: nextPivot,
+        exercise: nextPivot === "today" ? nav.exercise : null,
+      },
+      { history: "replace" },
+    );
+  };
+
+  const handleChangeDay = (nextDay: DayOfWeek) => {
+    void setNav({ day: nextDay, exercise: null }, { history: "replace" });
+  };
+
+  const handleChangeExercise = (nextExercise: ExerciseSlot | null) => {
+    void setNav({ exercise: nextExercise }, { history: "replace" });
   };
 
   const handleToggleTheme = () => {
@@ -212,66 +273,61 @@ export function GymApp() {
       devicePrefs.theme === "dark" ? "light" : "dark";
     setDevicePrefs((prev) => ({ ...prev, theme: nextTheme }));
     document.documentElement.setAttribute("data-theme", nextTheme);
-    void saveDevicePreferences({ user: devicePrefs.user, theme: nextTheme });
+    applyThemeColorMeta(nextTheme);
+    void saveDevicePreferences({ user: activeUser, theme: nextTheme });
   };
 
   const handleSwitchUser = () => {
     const nextUser: UserProfile = activeUser === "akash" ? "achini" : "akash";
     setDevicePrefs((prev) => ({ ...prev, user: nextUser }));
-    void setNav({ user: nextUser }, { history: "replace" });
+    void setNav({ user: nextUser, exercise: null }, { history: "replace" });
     void saveDevicePreferences({ user: nextUser, theme: devicePrefs.theme });
   };
 
-  const handleChangeEditDay = (nextDay: DayOfWeek) => {
-    void setNav({ day: nextDay }, { history: "replace" });
-  };
-
-  const handleChangeExercise = (nextExercise: ExerciseSlot | null) => {
-    void setNav({ exercise: nextExercise }, { history: "replace" });
-  };
-
   return (
-    <main
-      data-transition={transition}
-      className="metro-stage min-h-dvh w-full bg-[var(--metro-bg)] text-[var(--metro-fg)]"
-    >
-      {nav.view === "home" && (
-        <HomeScreen
-          user={activeUser}
-          currentDay={currentWorkoutDay}
-          workouts={workouts}
-          onSelectDay={(day) => navigateForward("day", day)}
-          onOpenScheduleEditor={() =>
-            navigateForward("edit", currentWorkoutDay)
-          }
-          onToggleTheme={handleToggleTheme}
-          onSwitchUser={handleSwitchUser}
-        />
-      )}
-
-      {nav.view === "day" && (
-        <DayWorkoutScreen
-          user={activeUser}
-          day={resolvedDay}
-          todayKey={todayKey}
-          weekStartKey={weekStartKey}
-          workouts={workouts}
-          exercise={nav.exercise}
-          onChangeExercise={handleChangeExercise}
-          onEditDay={() => navigateForward("edit", resolvedDay)}
-          onBack={navigateBack}
-        />
-      )}
-
-      {nav.view === "edit" && (
-        <EditScheduleCarouselScreen
-          user={activeUser}
-          day={resolvedDay}
-          workouts={workouts}
-          onChangeDay={handleChangeEditDay}
-          onBack={navigateBack}
-        />
-      )}
-    </main>
+    <>
+      <MetroProgressBar active={workouts === undefined} />
+      <main
+        data-transition={transition === "idle" ? undefined : transition}
+        className="metro-stage mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[var(--metro-bg)] text-[var(--metro-fg)]"
+      >
+        {isDayView ? (
+          <DayPivotScreen
+            user={activeUser}
+            theme={devicePrefs.theme}
+            day={resolvedDay}
+            todayKey={todayKey}
+            weekStartKey={weekStartKey}
+            workouts={workouts}
+            expandedExercise={nav.exercise}
+            onChangeDay={handleChangeDay}
+            onChangeExercise={handleChangeExercise}
+            onEditDay={navigateToScheduleDay}
+            onToggleTheme={handleToggleTheme}
+            onSwitchUser={handleSwitchUser}
+            onBack={navigateBack}
+          />
+        ) : (
+          <PivotHubScreen
+            user={activeUser}
+            theme={devicePrefs.theme}
+            activePivot={activePivot}
+            currentDay={currentWorkoutDay}
+            editDay={resolvedDay}
+            todayKey={todayKey}
+            weekStartKey={weekStartKey}
+            workouts={workouts}
+            expandedExercise={nav.exercise}
+            onChangePivot={handleChangePivot}
+            onSelectDay={navigateToDay}
+            onChangeEditDay={handleChangeDay}
+            onEditSpecificDay={navigateToScheduleDay}
+            onChangeExercise={handleChangeExercise}
+            onToggleTheme={handleToggleTheme}
+            onSwitchUser={handleSwitchUser}
+          />
+        )}
+      </main>
+    </>
   );
 }
