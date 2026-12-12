@@ -15,18 +15,18 @@ export interface PivotHeaderItem<T extends string> {
 
 interface MetroPivotHeaderProps<T extends string> {
   appTitle: string;
-  userLabel: string;
   items: readonly PivotHeaderItem<T>[];
   activeId: T;
   onSelect: (id: T) => void;
+  onAppTitleClick?: () => void;
 }
 
 export function MetroPivotHeader<T extends string>({
   appTitle,
-  userLabel,
   items,
   activeId,
   onSelect,
+  onAppTitleClick,
 }: MetroPivotHeaderProps<T>) {
   const buttonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [offsetX, setOffsetX] = useState(0);
@@ -52,16 +52,25 @@ export function MetroPivotHeader<T extends string>({
   }, [measureOffset]);
 
   const activeItem = items.find((item) => item.id === activeId);
+  const trailingWrapItem = items.length > 1 ? items[0] : null;
 
   return (
     <header className="shrink-0 select-none pt-4">
-      <div className="flex items-baseline gap-2.5 px-5 pb-1">
-        <span className="text-[0.875rem] font-semibold uppercase tracking-[0.06em] text-[var(--metro-fg)]">
-          {appTitle}
-        </span>
-        <span className="text-[0.875rem] font-semibold uppercase tracking-[0.06em] text-[var(--metro-accent-text)]">
-          {userLabel}
-        </span>
+      <div className="px-5 pb-0.5">
+        {onAppTitleClick ? (
+          <button
+            type="button"
+            onClick={onAppTitleClick}
+            aria-label={`back to ${appTitle}`}
+            className="metro-tilt inline-block text-[0.875rem] font-semibold uppercase tracking-[0.06em] text-[var(--metro-fg)]"
+          >
+            {appTitle}
+          </button>
+        ) : (
+          <span className="inline-block text-[0.875rem] font-semibold uppercase tracking-[0.06em] text-[var(--metro-fg)]">
+            {appTitle}
+          </span>
+        )}
       </div>
 
       <h1 className="sr-only">
@@ -101,6 +110,19 @@ export function MetroPivotHeader<T extends string>({
               </button>
             );
           })}
+
+          {trailingWrapItem && (
+            <button
+              key={`wrap-${trailingWrapItem.id}`}
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => onSelect(trailingWrapItem.id)}
+              className="whitespace-nowrap text-[3.125rem] font-light lowercase leading-[1.08] tracking-[-0.03em] text-[var(--metro-fg-dim)] transition-colors duration-200 hover:text-[var(--metro-fg-sub)]"
+            >
+              {trailingWrapItem.label}
+            </button>
+          )}
         </div>
       </div>
     </header>

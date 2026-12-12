@@ -12,31 +12,12 @@ export interface AppBarButtonItem {
 export interface AppBarMenuItem {
   id: string;
   label: string;
-  detail?: string;
   onClick: () => void;
 }
 
 interface MetroAppBarProps {
   buttons: readonly AppBarButtonItem[];
   menuItems: readonly AppBarMenuItem[];
-}
-
-export function BackIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-[18px] w-[18px]"
-    >
-      <path
-        d="M19 12H6M11.5 6.5L6 12L11.5 17.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="square"
-      />
-    </svg>
-  );
 }
 
 export function EditIcon() {
@@ -71,45 +52,6 @@ export function CheckIcon() {
         strokeWidth="2.1"
         strokeLinecap="square"
       />
-    </svg>
-  );
-}
-
-export function ProfileIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-[18px] w-[18px]"
-    >
-      <circle
-        cx="12"
-        cy="8.5"
-        r="3.5"
-        stroke="currentColor"
-        strokeWidth="1.9"
-      />
-      <path
-        d="M5.5 19C6 15.8 8.6 14 12 14C15.4 14 18 15.8 18.5 19"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="square"
-      />
-    </svg>
-  );
-}
-
-export function ThemeIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-[18px] w-[18px]"
-    >
-      <circle cx="12" cy="12" r="7" stroke="currentColor" strokeWidth="1.9" />
-      <path d="M12 5A7 7 0 0 1 12 19V5Z" fill="currentColor" />
     </svg>
   );
 }
@@ -184,7 +126,7 @@ export function MetroAppBar({ buttons, menuItems }: MetroAppBarProps) {
           <div className="metro-accordion-inner">
             <nav
               aria-label="application bar menu"
-              className="flex flex-col border-t border-[var(--metro-divider)] px-5 pt-2 pb-4"
+              className="flex flex-col px-5 pt-2 pb-5"
             >
               {menuItems.map((item) => (
                 <button
@@ -194,16 +136,11 @@ export function MetroAppBar({ buttons, menuItems }: MetroAppBarProps) {
                     setIsOpen(false);
                     item.onClick();
                   }}
-                  className="metro-tilt flex w-full items-baseline justify-between gap-4 py-2.5 text-left hover:opacity-80"
+                  className="metro-tilt w-full py-2.5 text-left hover:opacity-80"
                 >
-                  <span className="text-[1.5rem] font-light lowercase leading-tight text-[var(--metro-fg)]">
+                  <span className="block text-[1.5rem] font-light lowercase leading-tight text-[var(--metro-fg)]">
                     {item.label}
                   </span>
-                  {item.detail && (
-                    <span className="text-[0.875rem] font-normal lowercase text-[var(--metro-accent-text)]">
-                      {item.detail}
-                    </span>
-                  )}
                 </button>
               ))}
             </nav>

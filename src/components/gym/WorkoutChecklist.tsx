@@ -212,7 +212,7 @@ function WorkoutRow({
           <span
             className={`block text-[1.5rem] font-light leading-[1.2] tracking-[-0.015em] break-words tabular-nums transition-colors duration-140 ${
               isCompleted
-                ? "text-[var(--metro-fg-sub)] line-through"
+                ? "text-[var(--metro-fg-sub)]"
                 : "text-[var(--metro-fg)]"
             }`}
           >
@@ -280,7 +280,7 @@ export function WorkoutChecklist({
     <div className="px-5 pb-6">
       <div
         style={{ "--metro-i": 0 } as CSSProperties}
-        className="metro-item flex items-baseline justify-between gap-3 pt-0.5 pb-3"
+        className="metro-item flex flex-col items-start gap-1 pt-0.5 pb-3"
       >
         {showDayTitle ? (
           <h2 className="text-[1rem] font-semibold lowercase leading-none text-[var(--metro-accent-text)]">
