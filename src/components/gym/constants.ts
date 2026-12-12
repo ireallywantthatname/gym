@@ -15,76 +15,39 @@ export const WORKOUT_SLOTS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export type ThemeMode = "dark" | "light";
 
+export interface UserAccentConfig {
+  label: string;
+  accentName: string;
+  accentHex: string;
+}
+
+export const USER_ACCENTS: Record<UserProfile, UserAccentConfig> = {
+  akash: {
+    label: "akash",
+    accentName: "cyan",
+    accentHex: "#1BA1E2",
+  },
+  achini: {
+    label: "achini",
+    accentName: "magenta",
+    accentHex: "#D80073",
+  },
+};
+
 export interface DayConfig {
   id: DayOfWeek;
   label: string;
   shortLabel: string;
-  colors: Record<UserProfile, string>;
 }
 
 export const DAYS: readonly DayConfig[] = [
-  {
-    id: "monday",
-    label: "monday",
-    shortLabel: "mon",
-    colors: {
-      akash: "#1B5E91",
-      achini: "#B8256E",
-    },
-  },
-  {
-    id: "tuesday",
-    label: "tuesday",
-    shortLabel: "tue",
-    colors: {
-      akash: "#128C8C",
-      achini: "#C43E2F",
-    },
-  },
-  {
-    id: "wednesday",
-    label: "wednesday",
-    shortLabel: "wed",
-    colors: {
-      akash: "#1E7E48",
-      achini: "#D45D18",
-    },
-  },
-  {
-    id: "thursday",
-    label: "thursday",
-    shortLabel: "thu",
-    colors: {
-      akash: "#3B4990",
-      achini: "#8E287A",
-    },
-  },
-  {
-    id: "friday",
-    label: "friday",
-    shortLabel: "fri",
-    colors: {
-      akash: "#4A607A",
-      achini: "#B5651D",
-    },
-  },
-  {
-    id: "saturday",
-    label: "saturday",
-    shortLabel: "sat",
-    colors: {
-      akash: "#0E7C61",
-      achini: "#A82450",
-    },
-  },
+  { id: "monday", label: "monday", shortLabel: "mon" },
+  { id: "tuesday", label: "tuesday", shortLabel: "tue" },
+  { id: "wednesday", label: "wednesday", shortLabel: "wed" },
+  { id: "thursday", label: "thursday", shortLabel: "thu" },
+  { id: "friday", label: "friday", shortLabel: "fri" },
+  { id: "saturday", label: "saturday", shortLabel: "sat" },
 ] as const;
-
-export const EDIT_TILE_COLORS = {
-  schedule: "#128C8C",
-  theme: "#D45D18",
-  achini: "#B8256E",
-  akash: "#1B5E91",
-} as const;
 
 export const DAY_MAP: Record<DayOfWeek, DayConfig> = {
   monday: DAYS[0],

@@ -2,27 +2,66 @@
 
 :root,
 [data-theme="dark"] {
-  --metro-bg: #0a0a0c;
-  --metro-surface: #131317;
-  --metro-surface-elevated: #1c1c22;
-  --metro-fg: #f5f5f7;
-  --metro-fg-muted: #8a8a96;
-  --metro-border: #f5f5f7;
-  --metro-border-subtle: #2a2a33;
-  --metro-edge-highlight: rgba(255, 255, 255, 0.18);
-  --metro-grain-opacity: 0.028;
+  --metro-bg: #000000;
+  --metro-chrome: #1f1f1f;
+  --metro-chrome-hover: #2c2c2c;
+  --metro-fg: #ffffff;
+  --metro-fg-sub: rgba(255, 255, 255, 0.65);
+  --metro-fg-dim: rgba(255, 255, 255, 0.32);
+  --metro-border-control: rgba(255, 255, 255, 0.85);
+  --metro-divider: rgba(255, 255, 255, 0.16);
+  --metro-scrim: rgba(0, 0, 0, 0.65);
+  --metro-input-bg: #000000;
+  --metro-input-fg: #ffffff;
+  --metro-input-border: rgba(255, 255, 255, 0.72);
+  --metro-input-focus-bg: #ffffff;
+  --metro-input-focus-fg: #000000;
+  --metro-input-placeholder: rgba(255, 255, 255, 0.45);
+  --metro-input-focus-placeholder: rgba(0, 0, 0, 0.45);
 }
 
 [data-theme="light"] {
-  --metro-bg: #f4f4f1;
-  --metro-surface: #ffffff;
-  --metro-surface-elevated: #eaeae4;
-  --metro-fg: #111114;
-  --metro-fg-muted: #62626b;
-  --metro-border: #111114;
-  --metro-border-subtle: #d2d2ca;
-  --metro-edge-highlight: rgba(255, 255, 255, 0.35);
-  --metro-grain-opacity: 0.022;
+  --metro-bg: #ffffff;
+  --metro-chrome: #dddddd;
+  --metro-chrome-hover: #cfcfcf;
+  --metro-fg: #000000;
+  --metro-fg-sub: rgba(0, 0, 0, 0.62);
+  --metro-fg-dim: rgba(0, 0, 0, 0.28);
+  --metro-border-control: rgba(0, 0, 0, 0.85);
+  --metro-divider: rgba(0, 0, 0, 0.14);
+  --metro-scrim: rgba(255, 255, 255, 0.72);
+  --metro-input-bg: #ffffff;
+  --metro-input-fg: #000000;
+  --metro-input-border: rgba(0, 0, 0, 0.68);
+  --metro-input-focus-bg: #ffffff;
+  --metro-input-focus-fg: #000000;
+  --metro-input-placeholder: rgba(0, 0, 0, 0.45);
+  --metro-input-focus-placeholder: rgba(0, 0, 0, 0.45);
+}
+
+:root,
+[data-user="akash"] {
+  --metro-accent: #1ba1e2;
+  --metro-accent-text: #1ba1e2;
+  --metro-accent-muted: #115e85;
+  --metro-accent-fg: #ffffff;
+}
+
+[data-theme="light"][data-user="akash"] {
+  --metro-accent-text: #006eb8;
+  --metro-accent-muted: #0f6a96;
+}
+
+[data-user="achini"] {
+  --metro-accent: #d80073;
+  --metro-accent-text: #eb1c85;
+  --metro-accent-muted: #7f0044;
+  --metro-accent-fg: #ffffff;
+}
+
+[data-theme="light"][data-user="achini"] {
+  --metro-accent-text: #c20066;
+  --metro-accent-muted: #9a0052;
 }
 
 * {
@@ -32,6 +71,7 @@
 
 html,
 body {
+  font-family: "Segoe WP", "Segoe UI", var(--font-metro), sans-serif;
   background-color: var(--metro-bg);
   color: var(--metro-fg);
   overscroll-behavior-y: none;
@@ -41,24 +81,39 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* Subtle fixed micro-grain overlay to break flat digital sterility */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-  opacity: var(--metro-grain-opacity);
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
 input,
 textarea {
   user-select: text;
   font-variant-numeric: tabular-nums;
+  border-radius: 0;
 }
 
-/* 3D Perspective Stage for Windows Phone Metro Turnstile */
+.metro-input {
+  background-color: var(--metro-input-bg);
+  color: var(--metro-input-fg);
+  border: 2px solid var(--metro-input-border);
+  border-radius: 0;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.metro-input::placeholder {
+  color: var(--metro-input-placeholder);
+}
+
+.metro-input:focus {
+  background-color: var(--metro-input-focus-bg);
+  color: var(--metro-input-focus-fg);
+  border-color: var(--metro-accent);
+  outline: none;
+}
+
+.metro-input:focus::placeholder {
+  color: var(--metro-input-focus-placeholder);
+}
+
 .metro-stage {
   perspective: 1100px;
   perspective-origin: 0% 50%;
@@ -72,7 +127,6 @@ textarea {
   will-change: transform, opacity;
 }
 
-/* Forward navigation: tiles feather out around left 3D hinge, new screen feathers in */
 @keyframes metroTurnstileForwardOut {
   0% {
     opacity: 1;
@@ -80,14 +134,14 @@ textarea {
   }
   100% {
     opacity: 0;
-    transform: rotateY(72deg) translateZ(20px);
+    transform: rotateY(70deg) translateZ(20px);
   }
 }
 
 @keyframes metroTurnstileForwardIn {
   0% {
     opacity: 0;
-    transform: rotateY(-68deg) translateZ(-60px) scale(0.95);
+    transform: rotateY(-64deg) translateZ(-54px) scale(0.96);
   }
   100% {
     opacity: 1;
@@ -95,7 +149,6 @@ textarea {
   }
 }
 
-/* Backward navigation: current screen swings away, previous screen swings back in */
 @keyframes metroTurnstileBackOut {
   0% {
     opacity: 1;
@@ -103,14 +156,14 @@ textarea {
   }
   100% {
     opacity: 0;
-    transform: rotateY(-65deg) translateZ(-50px);
+    transform: rotateY(-62deg) translateZ(-48px);
   }
 }
 
 @keyframes metroTurnstileBackIn {
   0% {
     opacity: 0;
-    transform: rotateY(68deg) translateZ(30px) scale(0.96);
+    transform: rotateY(64deg) translateZ(24px) scale(0.96);
   }
   100% {
     opacity: 1;
@@ -119,89 +172,53 @@ textarea {
 }
 
 .metro-stage[data-transition="forward-out"] .metro-item {
-  animation: metroTurnstileForwardOut 145ms cubic-bezier(0.7, 0, 0.84, 0)
+  animation: metroTurnstileForwardOut 140ms cubic-bezier(0.7, 0, 0.84, 0)
     forwards;
-  animation-delay: calc(var(--metro-i, 0) * 16ms);
+  animation-delay: calc(var(--metro-i, 0) * 14ms);
 }
 
 .metro-stage[data-transition="forward-in"] .metro-item {
-  animation: metroTurnstileForwardIn 310ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
-  animation-delay: calc(var(--metro-i, 0) * 28ms);
+  animation: metroTurnstileForwardIn 280ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
+  animation-delay: calc(var(--metro-i, 0) * 22ms);
 }
 
 .metro-stage[data-transition="back-out"] .metro-item {
-  animation: metroTurnstileBackOut 145ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
-  animation-delay: calc(var(--metro-i, 0) * 16ms);
+  animation: metroTurnstileBackOut 140ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  animation-delay: calc(var(--metro-i, 0) * 14ms);
 }
 
 .metro-stage[data-transition="back-in"] .metro-item {
-  animation: metroTurnstileBackIn 310ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
-  animation-delay: calc(var(--metro-i, 0) * 26ms);
+  animation: metroTurnstileBackIn 280ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
+  animation-delay: calc(var(--metro-i, 0) * 20ms);
 }
 
-/* Metro 3D live-tile press tilt physics & consistent top-lit inner bevel */
-.metro-tile {
-  box-shadow: inset 0 1px 0 0 var(--metro-edge-highlight);
+.metro-tilt {
   transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 130ms ease,
-    background-color 150ms ease,
-    box-shadow 150ms ease;
+    transform 110ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 120ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
   will-change: transform;
 }
 
-@media (hover: hover) {
-  .metro-tile:hover:not(:disabled) {
-    filter: brightness(1.07);
-    transform: translateY(-1px);
-  }
-}
-
-.metro-tile:focus-visible {
-  outline: 2px solid var(--metro-fg);
+.metro-tilt:focus-visible {
+  outline: 2px solid var(--metro-accent);
   outline-offset: 2px;
 }
 
-.metro-tile:active:not(:disabled) {
-  transform: perspective(600px) scale(0.96) rotateX(2.5deg) rotateY(-2.5deg);
-  filter: brightness(0.92);
+.metro-tilt:active:not(:disabled) {
+  transform: perspective(600px) scale(0.97) rotateX(2deg);
 }
 
-/* Metro 3D Live-Tile Flip for toggle tiles */
-@keyframes metroTileFlip {
-  0% {
-    transform: perspective(700px) rotateX(0deg);
-  }
-  50% {
-    transform: perspective(700px) rotateX(90deg) scale(0.95);
-  }
-  100% {
-    transform: perspective(700px) rotateX(0deg);
-  }
-}
-
-.metro-tile-flip {
-  animation: metroTileFlip 320ms cubic-bezier(0.1, 0.9, 0.2, 1);
-}
-
-/* Windows Phone Start Screen 3D Live Tile (Two-Sided Horizontal Flip) */
 .metro-live-scene {
   perspective: 850px;
 }
 
 .metro-live-button {
   transform-style: preserve-3d;
-  transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 130ms ease;
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
-}
-
-@media (hover: hover) {
-  .metro-live-button:hover:not(:disabled) {
-    filter: brightness(1.07);
-    transform: translateY(-1px);
-  }
 }
 
 .metro-live-button:focus-visible {
@@ -210,8 +227,7 @@ textarea {
 }
 
 .metro-live-button:active:not(:disabled) {
-  transform: scale(0.96) rotateX(2.5deg) rotateY(-2.5deg);
-  filter: brightness(0.92);
+  transform: scale(0.965) rotateX(2.5deg) rotateY(-2deg);
 }
 
 .metro-live-card {
@@ -220,7 +236,7 @@ textarea {
   height: 100%;
   transform-style: preserve-3d;
   transform: rotateX(calc(var(--flip-turn, 0) * 180deg));
-  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
@@ -229,7 +245,6 @@ textarea {
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  box-shadow: inset 0 1px 0 0 var(--metro-edge-highlight);
   transition: background-color 150ms ease;
 }
 
@@ -241,14 +256,13 @@ textarea {
   transform: rotateX(180deg) translateZ(1px);
 }
 
-/* Smooth Metro Accordion Unfold */
 .metro-accordion-grid {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 220ms cubic-bezier(0.1, 0.9, 0.2, 1),
-    opacity 180ms ease;
+    grid-template-rows 200ms cubic-bezier(0.1, 0.9, 0.2, 1),
+    opacity 160ms ease;
 }
 
 .metro-accordion-grid[data-open="true"] {
@@ -260,7 +274,38 @@ textarea {
   overflow: hidden;
 }
 
-/* Hide scrollbars while preserving smooth touch scrolling */
+@keyframes metroProgressSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  15% {
+    opacity: 1;
+  }
+  42% {
+    opacity: 1;
+    transform: translateX(38vw);
+  }
+  58% {
+    opacity: 1;
+    transform: translateX(52vw);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(104vw);
+  }
+}
+
+.metro-progress-dot {
+  animation: metroProgressSweep 2.1s cubic-bezier(0.25, 0.85, 0.75, 0.15)
+    infinite;
+  animation-delay: calc(var(--dot-i, 0) * 140ms);
+  will-change: transform, opacity;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -268,4 +313,24 @@ textarea {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metro-stage[data-transition] .metro-item,
+  .metro-progress-dot {
+    animation: none;
+  }
+
+  .metro-tilt,
+  .metro-live-button,
+  .metro-live-card,
+  .metro-accordion-grid,
+  .metro-input {
+    transition: none;
+  }
+
+  .metro-tilt:active:not(:disabled),
+  .metro-live-button:active:not(:disabled) {
+    transform: none;
+  }
 }
