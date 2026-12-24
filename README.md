@@ -6,7 +6,7 @@
 
 ## Overview
 
-`gym` tracks a Monday through Saturday training schedule for two profiles (`akash` and `achini`). Each day holds up to seven exercise slots with per-exercise notes and weekly completion state. A Convex cron job clears previous-week completions every Tuesday at `00:00 UTC`.
+`gym` tracks a Monday through Saturday training schedule for two profiles, `akash` and `achini`. Each day holds up to seven exercise slots with per-exercise notes and cycle completion state. Days advance at 12:00 a.m. Sri Lankan time after a day is completed, and a daily Convex cron job at `18:30 UTC` clears finished cycles at 12:00 a.m. Sri Lankan time.
 
 ## Features
 
@@ -18,16 +18,16 @@
 
 ## Tech stack
 
-| Layer | Technology |
-| --- | --- |
-| Framework | Next.js 16 (React 19, React Compiler) |
-| Styling | Tailwind CSS v4 |
-| Backend | Convex |
-| Local storage | Dexie (IndexedDB) |
-| URL state | `nuqs` |
-| Hosting | Cloudflare Workers via `@opennextjs/cloudflare` |
-| Linting and formatting | Biome |
-| Package manager | Bun |
+| Layer                  | Technology                                      |
+| ---------------------- | ----------------------------------------------- |
+| Framework              | Next.js 16 (React 19, React Compiler)           |
+| Styling                | Tailwind CSS v4                                 |
+| Backend                | Convex                                          |
+| Local storage          | Dexie (IndexedDB)                               |
+| URL state              | `nuqs`                                          |
+| Hosting                | Cloudflare Workers via `@opennextjs/cloudflare` |
+| Linting and formatting | Biome                                           |
+| Package manager        | Bun                                             |
 
 ## Getting started
 
@@ -71,23 +71,23 @@
 
 ## Scripts
 
-| Command | Description |
-| --- | --- |
-| `bun dev` | Start the Next.js development server |
-| `bun run build` | Build the Next.js production bundle |
-| `bun run start` | Start the Next.js production server |
-| `bun run lint` | Run Biome checks (`biome check`) |
-| `bun run format` | Format files with Biome (`biome format --write`) |
-| `bun run preview` | Build and preview locally with OpenNext and Wrangler |
-| `bun run deploy` | Build and deploy to Cloudflare Workers |
-| `bun run upload` | Build and upload a Worker version to Cloudflare |
+| Command              | Description                                          |
+| -------------------- | ---------------------------------------------------- |
+| `bun dev`            | Start the Next.js development server                 |
+| `bun run build`      | Build the Next.js production bundle                  |
+| `bun run start`      | Start the Next.js production server                  |
+| `bun run lint`       | Run Biome checks (`biome check`)                     |
+| `bun run format`     | Format files with Biome (`biome format --write`)     |
+| `bun run preview`    | Build and preview locally with OpenNext and Wrangler |
+| `bun run deploy`     | Build and deploy to Cloudflare Workers               |
+| `bun run upload`     | Build and upload a Worker version to Cloudflare      |
 | `bun run cf-typegen` | Generate `cloudflare-env.d.ts` from `wrangler.jsonc` |
 
 ## Project structure
 
 ```text
 convex/
-  crons.ts             Weekly cron job to clear previous-week completions
+  crons.ts             Daily cron job to clear completed workout cycles
   schema.ts            Convex schema for the workouts table
   workouts.ts          Queries and mutations for workout slots, notes, and completion
 src/
