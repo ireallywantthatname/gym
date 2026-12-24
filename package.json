@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build",
+    "typecheck": "next typegen && tsrs --noEmit && tsrs --noEmit -p convex/tsconfig.json",
+    "build": "bun run typecheck && next build",
     "dev": "next dev",
     "start": "next start",
     "lint": "biome check",
