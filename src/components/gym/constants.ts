@@ -127,7 +127,6 @@ export function getCycleResetDateKey(completionDateKey: string): string {
 
 interface ScheduledDayProgress {
   day: DayOfWeek;
-  allCompleted: boolean;
   latestCompletionDate: string | null;
 }
 
@@ -157,12 +156,12 @@ function getScheduledDayProgress(
       continue;
     }
 
-    let allCompleted = true;
     let latestCompletionDate: string | null = null;
     for (const workout of dayWorkouts) {
       if (!isValidDateKey(workout.lastCompletedDate)) {
-        allCompleted = false;
-      } else if (
+        continue;
+      }
+      if (
         latestCompletionDate === null ||
         workout.lastCompletedDate > latestCompletionDate
       ) {
@@ -172,8 +171,7 @@ function getScheduledDayProgress(
 
     scheduledDays.push({
       day: dayConfig.id,
-      allCompleted,
-      latestCompletionDate: allCompleted ? latestCompletionDate : null,
+      latestCompletionDate,
     });
   }
 
@@ -190,10 +188,7 @@ export function hasCycleRolledOver(
 
   const scheduledDays = getScheduledDayProgress(workouts);
   const lastScheduledDay = scheduledDays[scheduledDays.length - 1];
-  if (
-    !lastScheduledDay?.allCompleted ||
-    !lastScheduledDay.latestCompletionDate
-  ) {
+  if (!lastScheduledDay?.latestCompletionDate) {
     return false;
   }
 
@@ -228,7 +223,7 @@ export function getCurrentWorkoutDay(
 
   let latestCompletedIndex = -1;
   for (let i = 0; i < scheduledDays.length; i += 1) {
-    if (scheduledDays[i].allCompleted) {
+    if (scheduledDays[i].latestCompletionDate !== null) {
       latestCompletedIndex = i;
     }
   }
