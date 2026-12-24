@@ -26,6 +26,7 @@
 | Local storage          | Dexie (IndexedDB)                               |
 | URL state              | `nuqs`                                          |
 | Hosting                | Cloudflare Workers via `@opennextjs/cloudflare` |
+| Type checking          | `tsrs`                                          |
 | Linting and formatting | Biome                                           |
 | Package manager        | Bun                                             |
 
@@ -71,17 +72,18 @@
 
 ## Scripts
 
-| Command              | Description                                          |
-| -------------------- | ---------------------------------------------------- |
-| `bun dev`            | Start the Next.js development server                 |
-| `bun run build`      | Build the Next.js production bundle                  |
-| `bun run start`      | Start the Next.js production server                  |
-| `bun run lint`       | Run Biome checks (`biome check`)                     |
-| `bun run format`     | Format files with Biome (`biome format --write`)     |
-| `bun run preview`    | Build and preview locally with OpenNext and Wrangler |
-| `bun run deploy`     | Build and deploy to Cloudflare Workers               |
-| `bun run upload`     | Build and upload a Worker version to Cloudflare      |
-| `bun run cf-typegen` | Generate `cloudflare-env.d.ts` from `wrangler.jsonc` |
+| Command              | Description                                                                 |
+| -------------------- | --------------------------------------------------------------------------- |
+| `bun dev`            | Start the Next.js development server                                        |
+| `bun run typecheck`  | Generate Next.js route types and type-check app and Convex code with `tsrs` |
+| `bun run build`      | Run `tsrs` type-checking and build the Next.js production bundle            |
+| `bun run start`      | Start the Next.js production server                                         |
+| `bun run lint`       | Run Biome checks (`biome check`)                                            |
+| `bun run format`     | Format files with Biome (`biome format --write`)                            |
+| `bun run preview`    | Build and preview locally with OpenNext and Wrangler                        |
+| `bun run deploy`     | Build and deploy to Cloudflare Workers                                      |
+| `bun run upload`     | Build and upload a Worker version to Cloudflare                             |
+| `bun run cf-typegen` | Generate `cloudflare-env.d.ts` from `wrangler.jsonc`                        |
 
 ## Project structure
 
