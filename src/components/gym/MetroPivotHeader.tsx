@@ -14,19 +14,15 @@ export interface PivotHeaderItem<T extends string> {
 }
 
 interface MetroPivotHeaderProps<T extends string> {
-  appTitle: string;
   items: readonly PivotHeaderItem<T>[];
   activeId: T;
   onSelect: (id: T) => void;
-  onAppTitleClick?: () => void;
 }
 
 export function MetroPivotHeader<T extends string>({
-  appTitle,
   items,
   activeId,
   onSelect,
-  onAppTitleClick,
 }: MetroPivotHeaderProps<T>) {
   const buttonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [offsetX, setOffsetX] = useState(0);
@@ -56,26 +52,7 @@ export function MetroPivotHeader<T extends string>({
 
   return (
     <header className="shrink-0 select-none pt-4">
-      <div className="px-5 pb-0.5">
-        {onAppTitleClick ? (
-          <button
-            type="button"
-            onClick={onAppTitleClick}
-            aria-label={`back to ${appTitle}`}
-            className="metro-tilt inline-block text-[0.875rem] font-semibold uppercase tracking-[0.06em] text-[var(--metro-fg)]"
-          >
-            {appTitle}
-          </button>
-        ) : (
-          <span className="inline-block text-[0.875rem] font-semibold uppercase tracking-[0.06em] text-[var(--metro-fg)]">
-            {appTitle}
-          </span>
-        )}
-      </div>
-
-      <h1 className="sr-only">
-        {appTitle} {activeItem?.label ?? ""}
-      </h1>
+      <h1 className="sr-only">{activeItem?.label ?? "gym"}</h1>
 
       <div className="overflow-hidden pl-5 pb-2.5">
         <div

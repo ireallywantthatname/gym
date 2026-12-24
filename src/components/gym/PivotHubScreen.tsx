@@ -224,7 +224,6 @@ export function PivotHubScreen({
       className="flex h-dvh w-full flex-col overflow-hidden"
     >
       <MetroPivotHeader
-        appTitle="gym"
         items={PIVOT_ITEMS}
         activeId={activePivot}
         onSelect={handleSelectPivot}

@@ -202,11 +202,9 @@ export function DayPivotScreen({
       className="flex h-dvh w-full flex-col overflow-hidden"
     >
       <MetroPivotHeader
-        appTitle="gym"
         items={DAY_PIVOT_ITEMS}
         activeId={day}
         onSelect={handleSelectDay}
-        onAppTitleClick={onBack}
       />
 
       <div
