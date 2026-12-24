@@ -1,24 +1,137 @@
 import { v } from "convex/values";
-import { internalMutation, mutation, query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  internalMutation,
+  type MutationCtx,
+  mutation,
+  query,
+} from "./_generated/server";
 import schema, { dayValidator, userValidator } from "./schema";
 
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const SRI_LANKA_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+const USERS = ["akash", "achini"] as const;
+const ORDERED_DAYS = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
 
-function getUtcWeekStartKey(timestampMs: number): string {
-  const now = new Date(timestampMs);
-  const utcDay = now.getUTCDay();
-  const offsetFromMonday = utcDay === 0 ? -6 : 1 - utcDay;
-  const monday = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate() + offsetFromMonday,
-    ),
-  );
-  const year = monday.getUTCFullYear();
-  const month = String(monday.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(monday.getUTCDate()).padStart(2, "0");
+function isValidDateKey(dateKey: string | undefined): dateKey is string {
+  return typeof dateKey === "string" && DATE_KEY_PATTERN.test(dateKey);
+}
+
+function getSriLankaDateKey(timestampMs: number): string {
+  const shifted = new Date(timestampMs + SRI_LANKA_OFFSET_MS);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function getCycleResetDateKey(completionDateKey: string): string {
+  const [year, month, day] = completionDateKey.split("-").map(Number);
+  const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
+  if (nextDay.getUTCDay() === 0) {
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  }
+  const nextYear = nextDay.getUTCFullYear();
+  const nextMonth = String(nextDay.getUTCMonth() + 1).padStart(2, "0");
+  const nextDate = String(nextDay.getUTCDate()).padStart(2, "0");
+  return `${nextYear}-${nextMonth}-${nextDate}`;
+}
+
+function hasCycleRolledOver(
+  workouts: readonly Pick<
+    Doc<"workouts">,
+    "day" | "name" | "lastCompletedDate"
+  >[],
+  todayKey: string,
+): boolean {
+  if (!isValidDateKey(todayKey)) {
+    return false;
+  }
+
+  const grouped: Record<
+    Doc<"workouts">["day"],
+    Pick<Doc<"workouts">, "day" | "name" | "lastCompletedDate">[]
+  > = {
+    monday: [],
+    tuesday: [],
+    wednesday: [],
+    thursday: [],
+    friday: [],
+    saturday: [],
+  };
+
+  for (const workout of workouts) {
+    if (workout.name.trim()) {
+      grouped[workout.day].push(workout);
+    }
+  }
+
+  let lastScheduledWorkouts:
+    | Pick<Doc<"workouts">, "day" | "name" | "lastCompletedDate">[]
+    | null = null;
+
+  for (const day of ORDERED_DAYS) {
+    if (grouped[day].length > 0) {
+      lastScheduledWorkouts = grouped[day];
+    }
+  }
+
+  if (!lastScheduledWorkouts) {
+    return false;
+  }
+
+  let latestCompletionDate: string | null = null;
+  for (const workout of lastScheduledWorkouts) {
+    if (!isValidDateKey(workout.lastCompletedDate)) {
+      return false;
+    }
+    if (
+      latestCompletionDate === null ||
+      workout.lastCompletedDate > latestCompletionDate
+    ) {
+      latestCompletionDate = workout.lastCompletedDate;
+    }
+  }
+
+  if (!latestCompletionDate) {
+    return false;
+  }
+
+  return todayKey >= getCycleResetDateKey(latestCompletionDate);
+}
+
+async function clearUserCycleIfRolledOver(
+  ctx: MutationCtx,
+  user: Doc<"workouts">["user"],
+  todayKey: string,
+  excludeWorkoutId?: Id<"workouts">,
+): Promise<void> {
+  const userWorkouts = await ctx.db
+    .query("workouts")
+    .withIndex("by_user", (q) => q.eq("user", user))
+    .take(200);
+
+  if (!hasCycleRolledOver(userWorkouts, todayKey)) {
+    return;
+  }
+
+  for (const workout of userWorkouts) {
+    if (
+      workout._id !== excludeWorkoutId &&
+      workout.lastCompletedDate !== undefined
+    ) {
+      await ctx.db.patch("workouts", workout._id, {
+        lastCompletedDate: undefined,
+      });
+    }
+  }
 }
 
 export const listByUser = query({
@@ -76,6 +189,11 @@ export const upsertWorkoutSlot = mutation({
         await ctx.db.delete("workouts", dup._id);
       }
     } else {
+      await clearUserCycleIfRolledOver(
+        ctx,
+        args.user,
+        getSriLankaDateKey(Date.now()),
+      );
       await ctx.db.insert("workouts", {
         user: args.user,
         day: args.day,
@@ -124,6 +242,14 @@ export const setCompleted = mutation({
     if (!existing) {
       return null;
     }
+    if (args.completedDate !== undefined) {
+      await clearUserCycleIfRolledOver(
+        ctx,
+        existing.user,
+        args.completedDate,
+        args.id,
+      );
+    }
     await ctx.db.patch("workouts", args.id, {
       lastCompletedDate: args.completedDate,
     });
@@ -131,20 +257,13 @@ export const setCompleted = mutation({
   },
 });
 
-export const clearPreviousWeekCompletions = internalMutation({
+export const clearCompletedCycles = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const currentWeekStartKey = getUtcWeekStartKey(Date.now());
-    for await (const workout of ctx.db.query("workouts")) {
-      if (
-        workout.lastCompletedDate !== undefined &&
-        workout.lastCompletedDate < currentWeekStartKey
-      ) {
-        await ctx.db.patch("workouts", workout._id, {
-          lastCompletedDate: undefined,
-        });
-      }
+    const todayKey = getSriLankaDateKey(Date.now());
+    for (const user of USERS) {
+      await clearUserCycleIfRolledOver(ctx, user, todayKey);
     }
     return null;
   },

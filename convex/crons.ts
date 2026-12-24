@@ -4,9 +4,9 @@ import { internal } from "./_generated/api";
 const crons = cronJobs();
 
 crons.cron(
-  "clear previous week workout completions",
-  "0 0 * * 2",
-  internal.workouts.clearPreviousWeekCompletions,
+  "clear completed workout cycles",
+  "30 18 * * *",
+  internal.workouts.clearCompletedCycles,
   {},
 );
 
