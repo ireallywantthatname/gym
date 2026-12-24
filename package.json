@@ -30,6 +30,7 @@
     "@types/react-dom": "^19",
     "babel-plugin-react-compiler": "1.0.0",
     "tailwindcss": "^4.3.5",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.0-dev.20261202.1",
     "wrangler": "^4.173.1"
   },
