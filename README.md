@@ -6,7 +6,7 @@
 
 ## Overview
 
-`gym` tracks a Monday through Saturday training schedule for two profiles, `akash` and `achini`. Each day holds up to seven exercise slots with per-exercise notes and cycle completion state. Days advance at 12:00 a.m. Sri Lankan time after a day is completed, and a daily Convex cron job at `18:30 UTC` clears finished cycles at 12:00 a.m. Sri Lankan time.
+`gym` tracks a Monday through Saturday training schedule for two profiles, `akash` and `achini`. Each day holds up to seven exercise slots with per-exercise notes and cycle completion state. Days advance at 12:00 a.m. Sri Lankan time after at least one workout on a day is completed, and a daily Convex cron job at `18:30 UTC` clears finished cycles at 12:00 a.m. Sri Lankan time.
 
 ## Features
 
