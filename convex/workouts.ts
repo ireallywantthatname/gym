@@ -90,7 +90,7 @@ function hasCycleRolledOver(
   let latestCompletionDate: string | null = null;
   for (const workout of lastScheduledWorkouts) {
     if (!isValidDateKey(workout.lastCompletedDate)) {
-      return false;
+      continue;
     }
     if (
       latestCompletionDate === null ||
