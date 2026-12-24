@@ -6,8 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type DayOfWeek,
   getCurrentWorkoutDay,
+  getMsUntilNextSriLankaMidnight,
   getTodayDateKey,
-  getWeekStartKey,
+  hasCycleRolledOver,
   type ThemeMode,
   type UserProfile,
 } from "@/components/gym/constants";
@@ -54,8 +55,8 @@ export function GymApp() {
 
   const activeUser: UserProfile = nav.user ?? devicePrefs.user;
   const workouts = useQuery(api.workouts.listByUser, { user: activeUser });
-  const weekStartKey = todayKey ? getWeekStartKey(todayKey) : "";
-  const currentWorkoutDay = getCurrentWorkoutDay(workouts, weekStartKey);
+  const cycleRolledOver = hasCycleRolledOver(workouts, todayKey);
+  const currentWorkoutDay = getCurrentWorkoutDay(workouts, todayKey);
   const resolvedDay: DayOfWeek = nav.day ?? currentWorkoutDay;
   const isDayView = nav.view === "day";
   const activePivot: HubPivot = nav.view === "day" ? "today" : nav.view;
@@ -101,16 +102,7 @@ export function GymApp() {
       if (midnightTimer) {
         clearTimeout(midnightTimer);
       }
-      const now = new Date();
-      const nextMidnight = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() + 1,
-        0,
-        0,
-        1,
-      );
-      const delayMs = Math.max(1000, nextMidnight.getTime() - now.getTime());
+      const delayMs = getMsUntilNextSriLankaMidnight();
       midnightTimer = setTimeout(() => {
         refreshToday();
         scheduleMidnightRefresh();
@@ -297,7 +289,7 @@ export function GymApp() {
             theme={devicePrefs.theme}
             day={resolvedDay}
             todayKey={todayKey}
-            weekStartKey={weekStartKey}
+            cycleRolledOver={cycleRolledOver}
             workouts={workouts}
             expandedExercise={nav.exercise}
             onChangeDay={handleChangeDay}
@@ -315,7 +307,7 @@ export function GymApp() {
             currentDay={currentWorkoutDay}
             editDay={resolvedDay}
             todayKey={todayKey}
-            weekStartKey={weekStartKey}
+            cycleRolledOver={cycleRolledOver}
             workouts={workouts}
             expandedExercise={nav.exercise}
             onChangePivot={handleChangePivot}

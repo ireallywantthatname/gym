@@ -24,7 +24,7 @@ interface DayPivotScreenProps {
   theme: ThemeMode;
   day: DayOfWeek;
   todayKey: string;
-  weekStartKey: string;
+  cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
   expandedExercise: ExerciseSlot | null;
   onChangeDay: (day: DayOfWeek) => void;
@@ -47,7 +47,7 @@ export function DayPivotScreen({
   theme,
   day,
   todayKey,
-  weekStartKey,
+  cycleRolledOver,
   workouts,
   expandedExercise,
   onChangeDay,
@@ -228,7 +228,7 @@ export function DayPivotScreen({
               <WorkoutChecklist
                 day={item.id}
                 todayKey={todayKey}
-                weekStartKey={weekStartKey}
+                cycleRolledOver={cycleRolledOver}
                 workouts={dayWorkouts}
                 isLoading={isLoading}
                 expandedExercise={item.id === day ? expandedExercise : null}

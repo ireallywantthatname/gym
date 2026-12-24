@@ -11,14 +11,15 @@ import type { Doc } from "../../../convex/_generated/dataModel";
 import {
   DAYS,
   type DayOfWeek,
-  isWorkoutCompletedInWeek,
+  isWorkoutCompletedInCycle,
   type UserProfile,
 } from "./constants";
 
 interface WeekLiveTilesProps {
   user: UserProfile;
   currentDay: DayOfWeek;
-  weekStartKey: string;
+  todayKey: string;
+  cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
   onSelectDay: (day: DayOfWeek) => void;
 }
@@ -48,7 +49,8 @@ function randomBetween(minMs: number, maxMs: number): number {
 export function WeekLiveTiles({
   user,
   currentDay,
-  weekStartKey,
+  todayKey,
+  cycleRolledOver,
   workouts,
   onSelectDay,
 }: WeekLiveTilesProps) {
@@ -80,9 +82,10 @@ export function WeekLiveTiles({
       }
       const bucket = grouped[workout.day];
       bucket.names.push(trimmed);
-      const completed = isWorkoutCompletedInWeek(
+      const completed = isWorkoutCompletedInCycle(
         workout.lastCompletedDate,
-        weekStartKey,
+        todayKey,
+        cycleRolledOver,
       );
       if (completed) {
         bucket.completedCount += 1;
@@ -92,7 +95,7 @@ export function WeekLiveTiles({
     }
 
     return grouped;
-  }, [workouts, weekStartKey]);
+  }, [workouts, todayKey, cycleRolledOver]);
 
   const statsRef = useRef(statsByDay);
   statsRef.current = statsByDay;

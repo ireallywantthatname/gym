@@ -23,7 +23,7 @@ interface PivotHubScreenProps {
   currentDay: DayOfWeek;
   editDay: DayOfWeek;
   todayKey: string;
-  weekStartKey: string;
+  cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
   expandedExercise: ExerciseSlot | null;
   onChangePivot: (pivot: HubPivot) => void;
@@ -48,7 +48,7 @@ export function PivotHubScreen({
   currentDay,
   editDay,
   todayKey,
-  weekStartKey,
+  cycleRolledOver,
   workouts,
   expandedExercise,
   onChangePivot,
@@ -245,7 +245,7 @@ export function PivotHubScreen({
           <WorkoutChecklist
             day={currentDay}
             todayKey={todayKey}
-            weekStartKey={weekStartKey}
+            cycleRolledOver={cycleRolledOver}
             workouts={todayWorkouts}
             isLoading={isLoading}
             expandedExercise={activePivot === "today" ? expandedExercise : null}
@@ -263,7 +263,8 @@ export function PivotHubScreen({
           <WeekLiveTiles
             user={user}
             currentDay={currentDay}
-            weekStartKey={weekStartKey}
+            todayKey={todayKey}
+            cycleRolledOver={cycleRolledOver}
             workouts={workouts}
             onSelectDay={onSelectDay}
           />

@@ -8,14 +8,15 @@ import {
   DAY_MAP,
   type DayOfWeek,
   getTodayDateKey,
-  isWorkoutCompletedInWeek,
+  hasCycleRolledOver,
+  isWorkoutCompletedInCycle,
 } from "./constants";
 import { EXERCISE_SLOTS, type ExerciseSlot } from "./searchParams";
 
 interface WorkoutChecklistProps {
   day: DayOfWeek;
   todayKey: string;
-  weekStartKey: string;
+  cycleRolledOver: boolean;
   workouts: readonly Doc<"workouts">[];
   isLoading: boolean;
   expandedExercise: ExerciseSlot | null;
@@ -27,7 +28,7 @@ interface WorkoutChecklistProps {
 function useWorkoutRowState(
   workout: Doc<"workouts">,
   todayKey: string,
-  weekStartKey: string,
+  cycleRolledOver: boolean,
 ) {
   const updateNotes = useMutation(api.workouts.updateNotes);
   const setCompletedMutation = useMutation(
@@ -39,11 +40,19 @@ function useWorkoutRowState(
     if (!currentWorkouts) {
       return;
     }
+    const shouldClearCycle =
+      args.completedDate !== undefined &&
+      hasCycleRolledOver(currentWorkouts, args.completedDate);
     localStore.setQuery(
       api.workouts.listByUser,
       { user: workout.user },
       currentWorkouts.map((item) => {
         if (item._id !== args.id) {
+          if (shouldClearCycle && item.lastCompletedDate !== undefined) {
+            const cleared = { ...item };
+            delete cleared.lastCompletedDate;
+            return cleared;
+          }
           return item;
         }
         if (args.completedDate === undefined) {
@@ -66,9 +75,10 @@ function useWorkoutRowState(
   const workoutIdRef = useRef(workout._id);
   workoutIdRef.current = workout._id;
 
-  const isCompleted = isWorkoutCompletedInWeek(
+  const isCompleted = isWorkoutCompletedInCycle(
     workout.lastCompletedDate,
-    weekStartKey,
+    todayKey,
+    cycleRolledOver,
   );
 
   useEffect(() => {
@@ -122,9 +132,7 @@ function useWorkoutRowState(
 
   const handleToggleCompleted = () => {
     const nextCompleted = !isCompleted;
-    const completedDate = nextCompleted
-      ? todayKey || getTodayDateKey()
-      : undefined;
+    const completedDate = nextCompleted ? getTodayDateKey() : undefined;
     void setCompletedMutation({
       id: workout._id,
       completedDate,
@@ -144,7 +152,7 @@ interface WorkoutRowProps {
   workout: Doc<"workouts">;
   index: number;
   todayKey: string;
-  weekStartKey: string;
+  cycleRolledOver: boolean;
   isExpanded: boolean;
   onToggleExpand: () => void;
 }
@@ -153,7 +161,7 @@ function WorkoutRow({
   workout,
   index,
   todayKey,
-  weekStartKey,
+  cycleRolledOver,
   isExpanded,
   onToggleExpand,
 }: WorkoutRowProps) {
@@ -163,7 +171,7 @@ function WorkoutRow({
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
-  } = useWorkoutRowState(workout, todayKey, weekStartKey);
+  } = useWorkoutRowState(workout, todayKey, cycleRolledOver);
 
   const notePreview = notes.trim();
 
@@ -260,7 +268,7 @@ function getExpandedWorkoutId(
 export function WorkoutChecklist({
   day,
   todayKey,
-  weekStartKey,
+  cycleRolledOver,
   workouts,
   isLoading,
   expandedExercise,
@@ -270,7 +278,7 @@ export function WorkoutChecklist({
 }: WorkoutChecklistProps) {
   const dayConfig = DAY_MAP[day];
   const completedCount = workouts.filter((w) =>
-    isWorkoutCompletedInWeek(w.lastCompletedDate, weekStartKey),
+    isWorkoutCompletedInCycle(w.lastCompletedDate, todayKey, cycleRolledOver),
   ).length;
   const allCompleted =
     workouts.length > 0 && completedCount === workouts.length;
@@ -302,7 +310,7 @@ export function WorkoutChecklist({
             : workouts.length === 0
               ? "no exercises"
               : allCompleted
-                ? `all ${workouts.length} done this week`
+                ? `all ${workouts.length} done`
                 : `${completedCount} of ${workouts.length} done`}
         </p>
       </div>
@@ -340,7 +348,7 @@ export function WorkoutChecklist({
               workout={workout}
               index={idx}
               todayKey={todayKey}
-              weekStartKey={weekStartKey}
+              cycleRolledOver={cycleRolledOver}
               isExpanded={expandedId === workout._id}
               onToggleExpand={() => {
                 if (expandedId === workout._id) {
