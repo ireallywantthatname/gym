@@ -39,6 +39,8 @@ export const viewport: Viewport = {
   themeColor: "#000000",
 };
 
+const BOOT_SCRIPT = `(function(){try{var p=new URLSearchParams(location.search).get("user");var u=p==="akash"||p==="achini"?p:localStorage.getItem("gym:user");if(u==="akash"||u==="achini"){document.documentElement.setAttribute("data-user",u)}var t=localStorage.getItem("gym:theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);var c=t==="light"?"#ffffff":"#000000";var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute("content",c)}else{document.addEventListener("DOMContentLoaded",function(){var e=document.querySelector('meta[name="theme-color"]');if(e)e.setAttribute("content",c)},{once:true})}}}catch(_){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -46,7 +48,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={sourceSans3.variable}
       data-theme="dark"
       data-user="akash"
+      suppressHydrationWarning
     >
+      <head>
+        <script>{BOOT_SCRIPT}</script>
+      </head>
       <body className="min-h-dvh bg-[var(--metro-bg)] text-[var(--metro-fg)] antialiased">
         <NuqsAdapter>
           <ConvexClientProvider>{children}</ConvexClientProvider>

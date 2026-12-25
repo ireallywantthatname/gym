@@ -2,7 +2,13 @@
 
 import { useQuery } from "convex/react";
 import { useQueryStates } from "nuqs";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   type DayOfWeek,
   getCurrentWorkoutDay,
@@ -13,10 +19,6 @@ import {
   type UserProfile,
 } from "@/components/gym/constants";
 import { DayPivotScreen } from "@/components/gym/DayPivotScreen";
-import {
-  loadDevicePreferences,
-  saveDevicePreferences,
-} from "@/components/gym/db";
 import { MetroProgressBar } from "@/components/gym/MetroProgressBar";
 import { PivotHubScreen } from "@/components/gym/PivotHubScreen";
 import {
@@ -24,14 +26,16 @@ import {
   gymSearchParams,
   type HubPivot,
 } from "@/components/gym/searchParams";
+import {
+  getDevicePreferencesSnapshot,
+  getServerDevicePreferencesSnapshot,
+  saveDevicePreferences,
+  subscribeDevicePreferences,
+} from "@/components/gym/storage";
 import { api } from "../../../convex/_generated/api";
 
 type TurnstileTransition =
-  | "idle"
-  | "forward-in"
-  | "forward-out"
-  | "back-in"
-  | "back-out";
+  "idle" | "forward-in" | "forward-out" | "back-in" | "back-out";
 
 function applyThemeColorMeta(theme: ThemeMode) {
   const color = theme === "dark" ? "#000000" : "#ffffff";
@@ -43,18 +47,21 @@ function applyThemeColorMeta(theme: ThemeMode) {
 
 export function GymApp() {
   const [nav, setNav] = useQueryStates(gymSearchParams);
-  const [devicePrefs, setDevicePrefs] = useState<{
-    user: UserProfile;
-    theme: ThemeMode;
-  }>({
-    user: "akash",
-    theme: "dark",
-  });
+  const storedPrefs = useSyncExternalStore(
+    subscribeDevicePreferences,
+    getDevicePreferencesSnapshot,
+    getServerDevicePreferencesSnapshot,
+  );
   const [todayKey, setTodayKey] = useState("");
   const [transition, setTransition] = useState<TurnstileTransition>("idle");
 
-  const activeUser: UserProfile = nav.user ?? devicePrefs.user;
-  const workouts = useQuery(api.workouts.listByUser, { user: activeUser });
+  const theme: ThemeMode = storedPrefs?.theme ?? "dark";
+  const activeUser: UserProfile = nav.user ?? storedPrefs?.user ?? "akash";
+  const queryUser: UserProfile | null = nav.user ?? storedPrefs?.user ?? null;
+  const workouts = useQuery(
+    api.workouts.listByUser,
+    queryUser ? { user: queryUser } : "skip",
+  );
   const cycleRolledOver = hasCycleRolledOver(workouts, todayKey);
   const currentWorkoutDay = getCurrentWorkoutDay(workouts, todayKey);
   const resolvedDay: DayOfWeek = nav.day ?? currentWorkoutDay;
@@ -66,30 +73,33 @@ export function GymApp() {
   const pushedDepthRef = useRef(0);
   const prevDepthRef = useRef(viewDepth);
   const pendingInRef = useRef<"forward-in" | "back-in" | null>(null);
+  const hasSyncedUrlUserRef = useRef(false);
   const urlUserRef = useRef<UserProfile | null>(nav.user);
   urlUserRef.current = nav.user;
   const setNavRef = useRef(setNav);
   setNavRef.current = setNav;
 
-  useEffect(() => {
-    let active = true;
-    void loadDevicePreferences().then((prefs) => {
-      if (!active) return;
-      setDevicePrefs({ user: prefs.user, theme: prefs.theme });
-      document.documentElement.setAttribute("data-theme", prefs.theme);
-      applyThemeColorMeta(prefs.theme);
-      if (urlUserRef.current === null) {
-        void setNavRef.current({ user: prefs.user }, { history: "replace" });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  useLayoutEffect(() => {
+    if (!storedPrefs) {
+      return;
+    }
+    document.documentElement.setAttribute("data-theme", storedPrefs.theme);
+    applyThemeColorMeta(storedPrefs.theme);
+    document.documentElement.setAttribute("data-user", activeUser);
+  }, [storedPrefs, activeUser]);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-user", activeUser);
-  }, [activeUser]);
+    if (!storedPrefs || hasSyncedUrlUserRef.current) {
+      return;
+    }
+    hasSyncedUrlUserRef.current = true;
+    if (urlUserRef.current === null) {
+      void setNavRef.current(
+        { user: storedPrefs.user },
+        { history: "replace" },
+      );
+    }
+  }, [storedPrefs]);
 
   useEffect(() => {
     let midnightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -261,19 +271,16 @@ export function GymApp() {
   };
 
   const handleToggleTheme = () => {
-    const nextTheme: ThemeMode =
-      devicePrefs.theme === "dark" ? "light" : "dark";
-    setDevicePrefs((prev) => ({ ...prev, theme: nextTheme }));
+    const nextTheme: ThemeMode = theme === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", nextTheme);
     applyThemeColorMeta(nextTheme);
-    void saveDevicePreferences({ user: activeUser, theme: nextTheme });
+    saveDevicePreferences({ user: activeUser, theme: nextTheme });
   };
 
   const handleSwitchUser = () => {
     const nextUser: UserProfile = activeUser === "akash" ? "achini" : "akash";
-    setDevicePrefs((prev) => ({ ...prev, user: nextUser }));
     void setNav({ user: nextUser, exercise: null }, { history: "replace" });
-    void saveDevicePreferences({ user: nextUser, theme: devicePrefs.theme });
+    saveDevicePreferences({ user: nextUser, theme });
   };
 
   return (
@@ -286,7 +293,7 @@ export function GymApp() {
         {isDayView ? (
           <DayPivotScreen
             user={activeUser}
-            theme={devicePrefs.theme}
+            theme={theme}
             day={resolvedDay}
             todayKey={todayKey}
             cycleRolledOver={cycleRolledOver}
@@ -302,7 +309,7 @@ export function GymApp() {
         ) : (
           <PivotHubScreen
             user={activeUser}
-            theme={devicePrefs.theme}
+            theme={theme}
             activePivot={activePivot}
             currentDay={currentWorkoutDay}
             editDay={resolvedDay}
