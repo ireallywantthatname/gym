@@ -40,6 +40,18 @@ const DAY_PIVOT_ITEMS: readonly PivotHeaderItem<DayOfWeek>[] = DAYS.map(
   }),
 );
 
+function resolveContainerWidth(
+  container: HTMLDivElement,
+  widthRef: { current: number },
+): number {
+  if (widthRef.current > 0) {
+    return widthRef.current;
+  }
+  const width = container.clientWidth;
+  widthRef.current = width;
+  return width;
+}
+
 export function DayPivotScreen({
   user,
   theme,
@@ -55,8 +67,11 @@ export function DayPivotScreen({
   onBack,
 }: DayPivotScreenProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const containerWidthRef = useRef(0);
   const initializedRef = useRef(false);
   const lastReportedDayRef = useRef<DayOfWeek>(day);
+  const onChangeDayRef = useRef(onChangeDay);
+  onChangeDayRef.current = onChangeDay;
   const programmaticTargetRef = useRef<number | null>(null);
   const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -69,6 +84,40 @@ export function DayPivotScreen({
     DAYS.findIndex((item) => item.id === day),
   );
 
+  const clearProgrammaticTarget = () => {
+    programmaticTargetRef.current = null;
+    if (programmaticTimerRef.current) {
+      clearTimeout(programmaticTimerRef.current);
+      programmaticTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const container = trackRef.current;
+    if (!container) {
+      return;
+    }
+
+    containerWidthRef.current = container.clientWidth;
+
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      containerWidthRef.current = entry
+        ? entry.contentRect.width
+        : container.clientWidth;
+    });
+
+    observer.observe(container);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   useEffect(() => {
     const container = trackRef.current;
     if (!container) {
@@ -78,9 +127,10 @@ export function DayPivotScreen({
     if (index < 0) {
       return;
     }
+    const width = resolveContainerWidth(container, containerWidthRef);
 
     if (!initializedRef.current) {
-      container.scrollLeft = index * container.clientWidth;
+      container.scrollLeft = index * width;
       initializedRef.current = true;
       lastReportedDayRef.current = day;
       return;
@@ -97,11 +147,88 @@ export function DayPivotScreen({
         programmaticTimerRef.current = null;
       }, 420);
       container.scrollTo({
-        left: index * container.clientWidth,
+        left: index * width,
         behavior: "smooth",
       });
     }
   }, [day]);
+
+  useEffect(() => {
+    const container = trackRef.current;
+    if (!container) {
+      return;
+    }
+
+    const syncScrollPosition = (isFinal: boolean) => {
+      const width = containerWidthRef.current;
+      if (width <= 0) {
+        return;
+      }
+      const index = Math.round(container.scrollLeft / width);
+      const clampedIndex = Math.max(0, Math.min(DAYS.length - 1, index));
+      if (programmaticTargetRef.current !== null) {
+        const matchedTarget = clampedIndex === programmaticTargetRef.current;
+        if (matchedTarget || isFinal) {
+          programmaticTargetRef.current = null;
+          if (programmaticTimerRef.current) {
+            clearTimeout(programmaticTimerRef.current);
+            programmaticTimerRef.current = null;
+          }
+        }
+        if (matchedTarget || !isFinal) {
+          return;
+        }
+      }
+      const nextDay = DAYS[clampedIndex]?.id;
+      if (nextDay && nextDay !== lastReportedDayRef.current) {
+        lastReportedDayRef.current = nextDay;
+        onChangeDayRef.current(nextDay);
+      }
+    };
+
+    if ("onscrollend" in window) {
+      const handleScrollEnd = () => {
+        syncScrollPosition(true);
+      };
+      container.addEventListener("scrollend", handleScrollEnd, {
+        passive: true,
+      });
+      return () => {
+        container.removeEventListener("scrollend", handleScrollEnd);
+      };
+    }
+
+    let scrollRafId: number | null = null;
+    let scrollDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleScroll = () => {
+      if (scrollDebounceTimer) {
+        clearTimeout(scrollDebounceTimer);
+      }
+      scrollDebounceTimer = setTimeout(() => {
+        scrollDebounceTimer = null;
+        if (scrollRafId !== null) {
+          cancelAnimationFrame(scrollRafId);
+        }
+        scrollRafId = requestAnimationFrame(() => {
+          scrollRafId = null;
+          syncScrollPosition(true);
+        });
+      }, 80);
+    };
+
+    container.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      container.removeEventListener("scroll", handleScroll);
+      if (scrollDebounceTimer) {
+        clearTimeout(scrollDebounceTimer);
+      }
+      if (scrollRafId !== null) {
+        cancelAnimationFrame(scrollRafId);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -110,14 +237,6 @@ export function DayPivotScreen({
       }
     };
   }, []);
-
-  const clearProgrammaticTarget = () => {
-    programmaticTargetRef.current = null;
-    if (programmaticTimerRef.current) {
-      clearTimeout(programmaticTimerRef.current);
-      programmaticTimerRef.current = null;
-    }
-  };
 
   const handleSelectDay = (nextDay: DayOfWeek) => {
     const container = trackRef.current;
@@ -130,6 +249,7 @@ export function DayPivotScreen({
       onChangeDay(nextDay);
     }
     if (container) {
+      const width = resolveContainerWidth(container, containerWidthRef);
       programmaticTargetRef.current = index;
       if (programmaticTimerRef.current) {
         clearTimeout(programmaticTimerRef.current);
@@ -139,29 +259,9 @@ export function DayPivotScreen({
         programmaticTimerRef.current = null;
       }, 420);
       container.scrollTo({
-        left: index * container.clientWidth,
+        left: index * width,
         behavior: "smooth",
       });
-    }
-  };
-
-  const handleScroll = () => {
-    const container = trackRef.current;
-    if (!container || container.clientWidth === 0) {
-      return;
-    }
-    const index = Math.round(container.scrollLeft / container.clientWidth);
-    const clampedIndex = Math.max(0, Math.min(DAYS.length - 1, index));
-    if (programmaticTargetRef.current !== null) {
-      if (clampedIndex === programmaticTargetRef.current) {
-        clearProgrammaticTarget();
-      }
-      return;
-    }
-    const nextDay = DAYS[clampedIndex]?.id;
-    if (nextDay && nextDay !== lastReportedDayRef.current) {
-      lastReportedDayRef.current = nextDay;
-      onChangeDay(nextDay);
     }
   };
 
@@ -210,7 +310,6 @@ export function DayPivotScreen({
 
       <div
         ref={trackRef}
-        onScroll={handleScroll}
         onPointerDown={clearProgrammaticTarget}
         onTouchStart={clearProgrammaticTarget}
         className="no-scrollbar flex flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
