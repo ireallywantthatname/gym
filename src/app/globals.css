@@ -78,7 +78,6 @@ body {
   touch-action: manipulation;
   user-select: none;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
 
 input,
@@ -124,6 +123,9 @@ textarea {
   transform-origin: -24px 50%;
   transform-style: preserve-3d;
   backface-visibility: hidden;
+}
+
+.metro-stage[data-transition] .metro-item {
   will-change: transform, opacity;
 }
 
@@ -199,7 +201,6 @@ textarea {
     background-color 140ms ease,
     border-color 140ms ease,
     color 140ms ease;
-  will-change: transform;
 }
 
 .metro-tilt:focus-visible {
@@ -218,7 +219,6 @@ textarea {
 .metro-live-button {
   transform-style: preserve-3d;
   transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
 }
 
 .metro-live-button:focus-visible {
@@ -237,6 +237,9 @@ textarea {
   transform-style: preserve-3d;
   transform: rotateX(calc(var(--flip-turn, 0) * 180deg));
   transition: transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-tiles-active="true"] .metro-live-card {
   will-change: transform;
 }
 
