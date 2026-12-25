@@ -13,6 +13,20 @@ export type DayOfWeek = (typeof DAY_IDS)[number];
 
 export const WORKOUT_SLOTS = [0, 1, 2, 3, 4, 5, 6] as const;
 
+const OPTIMISTIC_WORKOUT_ID_PREFIX = "optimistic:";
+
+export function createOptimisticWorkoutId(
+  user: UserProfile,
+  day: DayOfWeek,
+  slot: number,
+): string {
+  return `${OPTIMISTIC_WORKOUT_ID_PREFIX}${user}:${day}:${slot}`;
+}
+
+export function isOptimisticWorkoutId(id: string): boolean {
+  return id.startsWith(OPTIMISTIC_WORKOUT_ID_PREFIX);
+}
+
 export type ThemeMode = "dark" | "light";
 
 export interface UserAccentConfig {

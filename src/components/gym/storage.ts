@@ -1,5 +1,10 @@
 import type { Doc } from "../../../convex/_generated/dataModel";
-import { DAY_IDS, type ThemeMode, type UserProfile } from "./constants";
+import {
+  DAY_IDS,
+  isOptimisticWorkoutId,
+  type ThemeMode,
+  type UserProfile,
+} from "./constants";
 
 export interface DevicePreferences {
   user: UserProfile;
@@ -43,6 +48,7 @@ function isValidCachedWorkout(
   return (
     typeof item._id === "string" &&
     item._id.length > 0 &&
+    !isOptimisticWorkoutId(item._id) &&
     typeof item._creationTime === "number" &&
     Number.isFinite(item._creationTime) &&
     item.user === user &&
@@ -98,7 +104,7 @@ export function saveCachedWorkouts(
   user: UserProfile,
   workouts: readonly Doc<"workouts">[],
 ): void {
-  const copy = [...workouts];
+  const copy = workouts.filter((item) => !isOptimisticWorkoutId(item._id));
   cachedWorkoutsByUser[user] = copy;
   cachedWorkoutsLoaded[user] = true;
 

@@ -9,6 +9,7 @@ import {
   type DayOfWeek,
   getTodayDateKey,
   hasCycleRolledOver,
+  isOptimisticWorkoutId,
   isWorkoutCompletedInCycle,
 } from "./constants";
 import { EXERCISE_SLOTS, type ExerciseSlot } from "./searchParams";
@@ -32,7 +33,24 @@ function useWorkoutRowState(
   cycleRolledOver: boolean,
   isSynced: boolean,
 ) {
-  const updateNotes = useMutation(api.workouts.updateNotes);
+  const isOptimistic = isOptimisticWorkoutId(workout._id);
+  const updateNotes = useMutation(
+    api.workouts.updateNotes,
+  ).withOptimisticUpdate((localStore, args) => {
+    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
+      user: workout.user,
+    });
+    if (!currentWorkouts) {
+      return;
+    }
+    localStore.setQuery(
+      api.workouts.listByUser,
+      { user: workout.user },
+      currentWorkouts.map((item) =>
+        item._id === args.id ? { ...item, notes: args.notes } : item,
+      ),
+    );
+  });
   const setCompletedMutation = useMutation(
     api.workouts.setCompleted,
   ).withOptimisticUpdate((localStore, args) => {
@@ -102,6 +120,7 @@ function useWorkoutRowState(
       }
       if (
         workoutIdRef.current &&
+        !isOptimisticWorkoutId(workoutIdRef.current) &&
         latestNotesRef.current !== lastSyncedNotesRef.current
       ) {
         const pendingNotes = latestNotesRef.current;
@@ -116,16 +135,28 @@ function useWorkoutRowState(
   }, []);
 
   const persistNotes = async (id: Id<"workouts">, nextNotes: string) => {
-    if (!id || nextNotes === lastSyncedNotesRef.current) {
+    if (
+      !id ||
+      isOptimisticWorkoutId(id) ||
+      nextNotes === lastSyncedNotesRef.current
+    ) {
       return;
     }
+    const previousSynced = lastSyncedNotesRef.current;
+    lastSyncedNotesRef.current = nextNotes;
     try {
       await updateNotes({ id, notes: nextNotes });
-      lastSyncedNotesRef.current = nextNotes;
-    } catch {}
+    } catch {
+      if (lastSyncedNotesRef.current === nextNotes) {
+        lastSyncedNotesRef.current = previousSynced;
+      }
+    }
   };
 
   const handleNotesChange = (value: string) => {
+    if (isOptimistic) {
+      return;
+    }
     setNotes(value);
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -143,7 +174,7 @@ function useWorkoutRowState(
   };
 
   const handleToggleCompleted = () => {
-    if (!workout._id) {
+    if (!workout._id || isOptimistic) {
       return;
     }
     const nextCompleted = !isCompleted;
@@ -173,6 +204,7 @@ function useWorkoutRowState(
   return {
     notes,
     isCompleted,
+    isOptimistic,
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
@@ -201,6 +233,7 @@ function WorkoutRow({
   const {
     notes,
     isCompleted,
+    isOptimistic,
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
@@ -216,10 +249,11 @@ function WorkoutRow({
       <div className="flex items-start gap-2">
         <button
           type="button"
+          disabled={isOptimistic}
           aria-pressed={isCompleted}
           aria-label={`Mark ${workout.name} as ${isCompleted ? "incomplete" : "completed"}`}
           onClick={handleToggleCompleted}
-          className="metro-tilt -ml-2 flex h-11 w-11 shrink-0 items-center justify-center"
+          className="metro-tilt -ml-2 flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-50"
         >
           <span
             className={`flex h-6 w-6 items-center justify-center border-2 transition-colors duration-140 ${
@@ -272,12 +306,13 @@ function WorkoutRow({
           <div className="pt-2 pb-1 pl-[44px]">
             <textarea
               value={notes}
+              disabled={isOptimistic}
               onChange={(event) => handleNotesChange(event.target.value)}
               onBlur={handleBlur}
               rows={3}
               placeholder="add notes..."
               aria-label={`Notes for ${workout.name}`}
-              className="metro-input w-full resize-none px-3 py-2.5 text-[1rem] leading-[1.45]"
+              className="metro-input w-full resize-none px-3 py-2.5 text-[1rem] leading-[1.45] disabled:opacity-50"
             />
           </div>
         </div>

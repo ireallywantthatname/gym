@@ -3,14 +3,30 @@
 import { useMutation } from "convex/react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { api } from "../../../convex/_generated/api";
-import type { Doc } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import {
+  createOptimisticWorkoutId,
   DAY_MAP,
   DAYS,
   type DayOfWeek,
+  getTodayDateKey,
+  hasCycleRolledOver,
   type UserProfile,
   WORKOUT_SLOTS,
 } from "./constants";
+
+function compareWorkoutsByIndexOrder(
+  a: Doc<"workouts">,
+  b: Doc<"workouts">,
+): number {
+  if (a.day !== b.day) {
+    return a.day < b.day ? -1 : 1;
+  }
+  if (a.order !== b.order) {
+    return a.order - b.order;
+  }
+  return a._creationTime - b._creationTime;
+}
 
 interface ScheduleEditorPanelProps {
   user: UserProfile;
@@ -35,10 +51,94 @@ function WorkoutSlotInput({
   initialName,
   disabled,
 }: WorkoutSlotInputProps) {
-  const upsertWorkoutSlot = useMutation(api.workouts.upsertWorkoutSlot);
+  const upsertWorkoutSlot = useMutation(
+    api.workouts.upsertWorkoutSlot,
+  ).withOptimisticUpdate((localStore, args) => {
+    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
+      user: args.user,
+    });
+    if (!currentWorkouts) {
+      return;
+    }
+
+    const trimmed = args.name.trim();
+    const matchingIndex = currentWorkouts.findIndex(
+      (item) => item.day === args.day && item.order === args.slot,
+    );
+
+    if (!trimmed) {
+      if (matchingIndex === -1) {
+        return;
+      }
+      localStore.setQuery(
+        api.workouts.listByUser,
+        { user: args.user },
+        currentWorkouts.filter(
+          (item) => !(item.day === args.day && item.order === args.slot),
+        ),
+      );
+      return;
+    }
+
+    if (matchingIndex !== -1) {
+      let keptPrimary = false;
+      const nextWorkouts: Doc<"workouts">[] = [];
+      for (const item of currentWorkouts) {
+        if (item.day === args.day && item.order === args.slot) {
+          if (!keptPrimary) {
+            keptPrimary = true;
+            nextWorkouts.push({ ...item, name: trimmed });
+          }
+          continue;
+        }
+        nextWorkouts.push(item);
+      }
+      localStore.setQuery(
+        api.workouts.listByUser,
+        { user: args.user },
+        nextWorkouts,
+      );
+      return;
+    }
+
+    const shouldClearCycle = hasCycleRolledOver(
+      currentWorkouts,
+      getTodayDateKey(),
+    );
+    const baseWorkouts = shouldClearCycle
+      ? currentWorkouts.map((item) => {
+          if (item.lastCompletedDate === undefined) {
+            return item;
+          }
+          const cleared = { ...item };
+          delete cleared.lastCompletedDate;
+          return cleared;
+        })
+      : currentWorkouts;
+
+    const optimisticWorkout: Doc<"workouts"> = {
+      _id: createOptimisticWorkoutId(
+        args.user,
+        args.day,
+        args.slot,
+      ) as Id<"workouts">,
+      _creationTime: Date.now(),
+      user: args.user,
+      day: args.day,
+      name: trimmed,
+      notes: "",
+      order: args.slot,
+    };
+
+    localStore.setQuery(
+      api.workouts.listByUser,
+      { user: args.user },
+      [...baseWorkouts, optimisticWorkout].sort(compareWorkoutsByIndexOrder),
+    );
+  });
   const [name, setName] = useState(initialName);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSyncedNameRef = useRef(initialName);
+  const lastSyncedNameRef = useRef(initialName.trim());
   const latestNameRef = useRef(initialName);
   latestNameRef.current = name;
   const upsertRef = useRef(upsertWorkoutSlot);
@@ -47,9 +147,10 @@ function WorkoutSlotInput({
   metaRef.current = { user, day, slot };
 
   useEffect(() => {
-    if (initialName !== lastSyncedNameRef.current) {
+    const trimmedInitial = initialName.trim();
+    if (trimmedInitial !== lastSyncedNameRef.current) {
       setName(initialName);
-      lastSyncedNameRef.current = initialName;
+      lastSyncedNameRef.current = trimmedInitial;
     }
   }, [initialName]);
 
@@ -58,8 +159,8 @@ function WorkoutSlotInput({
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
-      if (latestNameRef.current !== lastSyncedNameRef.current) {
-        const pendingName = latestNameRef.current;
+      const pendingName = latestNameRef.current.trim();
+      if (pendingName !== lastSyncedNameRef.current) {
         lastSyncedNameRef.current = pendingName;
         const target = metaRef.current;
         try {
@@ -77,18 +178,24 @@ function WorkoutSlotInput({
   }, []);
 
   const persistSlot = async (nextName: string) => {
-    if (nextName === lastSyncedNameRef.current) {
+    const trimmedNext = nextName.trim();
+    if (trimmedNext === lastSyncedNameRef.current) {
       return;
     }
+    const previousSynced = lastSyncedNameRef.current;
+    lastSyncedNameRef.current = trimmedNext;
     try {
       await upsertWorkoutSlot({
         user,
         day,
         slot,
-        name: nextName,
+        name: trimmedNext,
       });
-      lastSyncedNameRef.current = nextName;
-    } catch {}
+    } catch {
+      if (lastSyncedNameRef.current === trimmedNext) {
+        lastSyncedNameRef.current = previousSynced;
+      }
+    }
   };
 
   const handleChange = (value: string) => {
@@ -105,7 +212,11 @@ function WorkoutSlotInput({
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
-    void persistSlot(name);
+    const trimmed = name.trim();
+    if (trimmed !== name) {
+      setName(trimmed);
+    }
+    void persistSlot(trimmed);
   };
 
   return (
