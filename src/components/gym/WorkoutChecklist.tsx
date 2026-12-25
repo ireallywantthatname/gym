@@ -19,6 +19,7 @@ interface WorkoutChecklistProps {
   cycleRolledOver: boolean;
   workouts: readonly Doc<"workouts">[];
   isLoading: boolean;
+  isSynced: boolean;
   expandedExercise: ExerciseSlot | null;
   onChangeExercise: (exercise: ExerciseSlot | null) => void;
   onEditDay: (day: DayOfWeek) => void;
@@ -29,6 +30,7 @@ function useWorkoutRowState(
   workout: Doc<"workouts">,
   todayKey: string,
   cycleRolledOver: boolean,
+  isSynced: boolean,
 ) {
   const updateNotes = useMutation(api.workouts.updateNotes);
   const setCompletedMutation = useMutation(
@@ -66,6 +68,10 @@ function useWorkoutRowState(
   });
 
   const [notes, setNotes] = useState(workout.notes);
+  const [optimisticCompleted, setOptimisticCompleted] = useState<
+    boolean | null
+  >(null);
+  const toggleSeqRef = useRef(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSyncedNotesRef = useRef(workout.notes);
   const latestNotesRef = useRef(workout.notes);
@@ -75,11 +81,12 @@ function useWorkoutRowState(
   const workoutIdRef = useRef(workout._id);
   workoutIdRef.current = workout._id;
 
-  const isCompleted = isWorkoutCompletedInCycle(
+  const serverCompleted = isWorkoutCompletedInCycle(
     workout.lastCompletedDate,
     todayKey,
     cycleRolledOver,
   );
+  const isCompleted = optimisticCompleted ?? serverCompleted;
 
   useEffect(() => {
     if (workout.notes !== lastSyncedNotesRef.current) {
@@ -93,18 +100,23 @@ function useWorkoutRowState(
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
-      if (latestNotesRef.current !== lastSyncedNotesRef.current) {
+      if (
+        workoutIdRef.current &&
+        latestNotesRef.current !== lastSyncedNotesRef.current
+      ) {
         const pendingNotes = latestNotesRef.current;
         lastSyncedNotesRef.current = pendingNotes;
-        void updateNotesRef
-          .current({ id: workoutIdRef.current, notes: pendingNotes })
-          .catch(() => {});
+        try {
+          void updateNotesRef
+            .current({ id: workoutIdRef.current, notes: pendingNotes })
+            .catch(() => {});
+        } catch {}
       }
     };
   }, []);
 
   const persistNotes = async (id: Id<"workouts">, nextNotes: string) => {
-    if (nextNotes === lastSyncedNotesRef.current) {
+    if (!id || nextNotes === lastSyncedNotesRef.current) {
       return;
     }
     try {
@@ -131,12 +143,31 @@ function useWorkoutRowState(
   };
 
   const handleToggleCompleted = () => {
+    if (!workout._id) {
+      return;
+    }
     const nextCompleted = !isCompleted;
     const completedDate = nextCompleted ? getTodayDateKey() : undefined;
-    void setCompletedMutation({
-      id: workout._id,
-      completedDate,
-    }).catch(() => {});
+    const seq = ++toggleSeqRef.current;
+    if (!isSynced) {
+      setOptimisticCompleted(nextCompleted);
+    }
+    try {
+      void setCompletedMutation({
+        id: workout._id,
+        completedDate,
+      })
+        .catch(() => {})
+        .finally(() => {
+          if (toggleSeqRef.current === seq) {
+            setOptimisticCompleted(null);
+          }
+        });
+    } catch {
+      if (toggleSeqRef.current === seq) {
+        setOptimisticCompleted(null);
+      }
+    }
   };
 
   return {
@@ -153,6 +184,7 @@ interface WorkoutRowProps {
   index: number;
   todayKey: string;
   cycleRolledOver: boolean;
+  isSynced: boolean;
   isExpanded: boolean;
   onToggleExpand: () => void;
 }
@@ -162,6 +194,7 @@ function WorkoutRow({
   index,
   todayKey,
   cycleRolledOver,
+  isSynced,
   isExpanded,
   onToggleExpand,
 }: WorkoutRowProps) {
@@ -171,7 +204,7 @@ function WorkoutRow({
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
-  } = useWorkoutRowState(workout, todayKey, cycleRolledOver);
+  } = useWorkoutRowState(workout, todayKey, cycleRolledOver, isSynced);
 
   const notePreview = notes.trim();
 
@@ -271,6 +304,7 @@ export function WorkoutChecklist({
   cycleRolledOver,
   workouts,
   isLoading,
+  isSynced,
   expandedExercise,
   onChangeExercise,
   onEditDay,
@@ -349,6 +383,7 @@ export function WorkoutChecklist({
               index={idx}
               todayKey={todayKey}
               cycleRolledOver={cycleRolledOver}
+              isSynced={isSynced}
               isExpanded={expandedId === workout._id}
               onToggleExpand={() => {
                 if (expandedId === workout._id) {

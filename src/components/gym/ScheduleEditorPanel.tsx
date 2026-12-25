@@ -16,6 +16,7 @@ interface ScheduleEditorPanelProps {
   user: UserProfile;
   day: DayOfWeek;
   workouts: readonly Doc<"workouts">[];
+  isLoading: boolean;
   onChangeDay: (day: DayOfWeek) => void;
 }
 
@@ -24,6 +25,7 @@ interface WorkoutSlotInputProps {
   day: DayOfWeek;
   slot: number;
   initialName: string;
+  disabled: boolean;
 }
 
 function WorkoutSlotInput({
@@ -31,6 +33,7 @@ function WorkoutSlotInput({
   day,
   slot,
   initialName,
+  disabled,
 }: WorkoutSlotInputProps) {
   const upsertWorkoutSlot = useMutation(api.workouts.upsertWorkoutSlot);
   const [name, setName] = useState(initialName);
@@ -59,14 +62,16 @@ function WorkoutSlotInput({
         const pendingName = latestNameRef.current;
         lastSyncedNameRef.current = pendingName;
         const target = metaRef.current;
-        void upsertRef
-          .current({
-            user: target.user,
-            day: target.day,
-            slot: target.slot,
-            name: pendingName,
-          })
-          .catch(() => {});
+        try {
+          void upsertRef
+            .current({
+              user: target.user,
+              day: target.day,
+              slot: target.slot,
+              name: pendingName,
+            })
+            .catch(() => {});
+        } catch {}
       }
     };
   }, []);
@@ -111,11 +116,12 @@ function WorkoutSlotInput({
       <input
         type="text"
         value={name}
+        disabled={disabled}
         onChange={(event) => handleChange(event.target.value)}
         onBlur={handleBlur}
         placeholder={`exercise ${slot + 1}`}
         aria-label={`${day} exercise ${slot + 1}`}
-        className="metro-input h-11 w-full px-3 text-[1rem] font-normal leading-none"
+        className="metro-input h-11 w-full px-3 text-[1rem] font-normal leading-none disabled:opacity-50"
       />
     </div>
   );
@@ -125,6 +131,7 @@ export function ScheduleEditorPanel({
   user,
   day,
   workouts,
+  isLoading,
   onChangeDay,
 }: ScheduleEditorPanelProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -183,7 +190,9 @@ export function ScheduleEditorPanel({
         </div>
 
         <p className="pt-2.5 text-[0.875rem] font-normal lowercase leading-none text-[var(--metro-fg-sub)] tabular-nums">
-          {filledCount} of {WORKOUT_SLOTS.length} slots
+          {isLoading
+            ? "loading schedule"
+            : `${filledCount} of ${WORKOUT_SLOTS.length} slots`}
         </p>
       </div>
 
@@ -197,6 +206,7 @@ export function ScheduleEditorPanel({
               day={day}
               slot={slot}
               initialName={existing?.name ?? ""}
+              disabled={isLoading}
             />
           );
         })}

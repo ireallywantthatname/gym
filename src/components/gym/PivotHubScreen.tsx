@@ -25,6 +25,7 @@ interface PivotHubScreenProps {
   todayKey: string;
   cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
+  isSynced: boolean;
   expandedExercise: ExerciseSlot | null;
   onChangePivot: (pivot: HubPivot) => void;
   onSelectDay: (day: DayOfWeek) => void;
@@ -50,6 +51,7 @@ export function PivotHubScreen({
   todayKey,
   cycleRolledOver,
   workouts,
+  isSynced,
   expandedExercise,
   onChangePivot,
   onSelectDay,
@@ -247,6 +249,7 @@ export function PivotHubScreen({
             cycleRolledOver={cycleRolledOver}
             workouts={todayWorkouts}
             isLoading={isLoading}
+            isSynced={isSynced}
             expandedExercise={activePivot === "today" ? expandedExercise : null}
             onChangeExercise={onChangeExercise}
             onEditDay={onEditSpecificDay}
@@ -278,6 +281,7 @@ export function PivotHubScreen({
             user={user}
             day={editDay}
             workouts={workouts ?? []}
+            isLoading={isLoading}
             onChangeDay={onChangeEditDay}
           />
         </div>

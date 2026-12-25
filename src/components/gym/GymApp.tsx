@@ -29,6 +29,8 @@ import {
 import {
   getDevicePreferencesSnapshot,
   getServerDevicePreferencesSnapshot,
+  loadCachedWorkouts,
+  saveCachedWorkouts,
   saveDevicePreferences,
   subscribeDevicePreferences,
 } from "@/components/gym/storage";
@@ -55,15 +57,22 @@ export function GymApp() {
   const [todayKey, setTodayKey] = useState("");
   const [transition, setTransition] = useState<TurnstileTransition>("idle");
 
+  const isHydrated = storedPrefs !== null;
   const theme: ThemeMode = storedPrefs?.theme ?? "dark";
   const activeUser: UserProfile = nav.user ?? storedPrefs?.user ?? "akash";
   const queryUser: UserProfile | null = nav.user ?? storedPrefs?.user ?? null;
-  const workouts = useQuery(
+  const liveWorkouts = useQuery(
     api.workouts.listByUser,
     queryUser ? { user: queryUser } : "skip",
   );
-  const cycleRolledOver = hasCycleRolledOver(workouts, todayKey);
-  const currentWorkoutDay = getCurrentWorkoutDay(workouts, todayKey);
+  const cachedWorkouts = isHydrated
+    ? loadCachedWorkouts(activeUser)
+    : undefined;
+  const workouts = liveWorkouts ?? cachedWorkouts;
+  const isLiveConnected = liveWorkouts !== undefined;
+  const resolvedTodayKey = todayKey || (isHydrated ? getTodayDateKey() : "");
+  const cycleRolledOver = hasCycleRolledOver(workouts, resolvedTodayKey);
+  const currentWorkoutDay = getCurrentWorkoutDay(workouts, resolvedTodayKey);
   const resolvedDay: DayOfWeek = nav.day ?? currentWorkoutDay;
   const isDayView = nav.view === "day";
   const activePivot: HubPivot = nav.view === "day" ? "today" : nav.view;
@@ -100,6 +109,12 @@ export function GymApp() {
       );
     }
   }, [storedPrefs]);
+
+  useEffect(() => {
+    if (queryUser && liveWorkouts !== undefined) {
+      saveCachedWorkouts(queryUser, liveWorkouts);
+    }
+  }, [queryUser, liveWorkouts]);
 
   useEffect(() => {
     let midnightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -285,7 +300,7 @@ export function GymApp() {
 
   return (
     <>
-      <MetroProgressBar active={workouts === undefined} />
+      <MetroProgressBar active={liveWorkouts === undefined} />
       <main
         data-transition={transition === "idle" ? undefined : transition}
         className="metro-stage mx-auto flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[var(--metro-bg)] text-[var(--metro-fg)]"
@@ -295,9 +310,10 @@ export function GymApp() {
             user={activeUser}
             theme={theme}
             day={resolvedDay}
-            todayKey={todayKey}
+            todayKey={resolvedTodayKey}
             cycleRolledOver={cycleRolledOver}
             workouts={workouts}
+            isSynced={isLiveConnected}
             expandedExercise={nav.exercise}
             onChangeDay={handleChangeDay}
             onChangeExercise={handleChangeExercise}
@@ -313,9 +329,10 @@ export function GymApp() {
             activePivot={activePivot}
             currentDay={currentWorkoutDay}
             editDay={resolvedDay}
-            todayKey={todayKey}
+            todayKey={resolvedTodayKey}
             cycleRolledOver={cycleRolledOver}
             workouts={workouts}
+            isSynced={isLiveConnected}
             expandedExercise={nav.exercise}
             onChangePivot={handleChangePivot}
             onSelectDay={navigateToDay}
