@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Source_Sans_3 } from "next/font/google";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { ConvexClientProvider } from "@/components/ConvexClientProvider";
+import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import "./globals.css";
 
 const sourceSans3 = Source_Sans_3({
@@ -77,6 +78,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script>{BOOT_SCRIPT}</script>
       </head>
       <body className="min-h-dvh bg-[var(--metro-bg)] text-[var(--metro-fg)] antialiased">
+        <ServiceWorkerRegistrar />
         <NuqsAdapter>
           <ConvexClientProvider>{children}</ConvexClientProvider>
         </NuqsAdapter>
