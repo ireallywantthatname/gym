@@ -139,15 +139,22 @@ export function getCycleResetDateKey(completionDateKey: string): string {
     : nextDateKey;
 }
 
-interface ScheduledDayProgress {
-  day: DayOfWeek;
-  latestCompletionDate: string | null;
+export type WorkoutsByDay<T extends WorkoutProgressItem> = Record<
+  DayOfWeek,
+  readonly T[]
+>;
+
+export interface WorkoutCycleState<T extends WorkoutProgressItem> {
+  workoutsByDay: WorkoutsByDay<T>;
+  cycleRolledOver: boolean;
+  currentWorkoutDay: DayOfWeek;
 }
 
-function getScheduledDayProgress(
-  workouts: readonly WorkoutProgressItem[] | undefined,
-): ScheduledDayProgress[] {
-  const grouped: Record<DayOfWeek, WorkoutProgressItem[]> = {
+export function deriveWorkoutCycleState<T extends WorkoutProgressItem>(
+  workouts: readonly T[] | undefined,
+  todayKey: string,
+): WorkoutCycleState<T> {
+  const workoutsByDay: Record<DayOfWeek, T[]> = {
     monday: [],
     tuesday: [],
     wednesday: [],
@@ -156,59 +163,102 @@ function getScheduledDayProgress(
     saturday: [],
   };
 
+  const hasScheduledByDay: Record<DayOfWeek, boolean> = {
+    monday: false,
+    tuesday: false,
+    wednesday: false,
+    thursday: false,
+    friday: false,
+    saturday: false,
+  };
+
+  const latestCompletionByDay: Record<DayOfWeek, string | null> = {
+    monday: null,
+    tuesday: null,
+    wednesday: null,
+    thursday: null,
+    friday: null,
+    saturday: null,
+  };
+
   for (const workout of workouts ?? []) {
-    if (workout.name.trim()) {
-      grouped[workout.day].push(workout);
-    }
-  }
-
-  const scheduledDays: ScheduledDayProgress[] = [];
-
-  for (const dayConfig of DAYS) {
-    const dayWorkouts = grouped[dayConfig.id];
-    if (dayWorkouts.length === 0) {
+    const day = workout.day;
+    workoutsByDay[day].push(workout);
+    if (!workout.name.trim()) {
       continue;
     }
-
-    let latestCompletionDate: string | null = null;
-    for (const workout of dayWorkouts) {
-      if (!isValidDateKey(workout.lastCompletedDate)) {
-        continue;
-      }
-      if (
-        latestCompletionDate === null ||
-        workout.lastCompletedDate > latestCompletionDate
-      ) {
-        latestCompletionDate = workout.lastCompletedDate;
+    hasScheduledByDay[day] = true;
+    if (isValidDateKey(workout.lastCompletedDate)) {
+      const prevLatest = latestCompletionByDay[day];
+      if (prevLatest === null || workout.lastCompletedDate > prevLatest) {
+        latestCompletionByDay[day] = workout.lastCompletedDate;
       }
     }
-
-    scheduledDays.push({
-      day: dayConfig.id,
-      latestCompletionDate,
-    });
   }
 
-  return scheduledDays;
+  let firstScheduledDay: DayOfWeek | null = null;
+  let lastScheduledDay: DayOfWeek | null = null;
+  let latestCompletedDay: DayOfWeek | null = null;
+  let nextScheduledAfterLatestCompleted: DayOfWeek | null = null;
+
+  for (const dayConfig of DAYS) {
+    const dayId = dayConfig.id;
+    if (!hasScheduledByDay[dayId]) {
+      continue;
+    }
+    if (firstScheduledDay === null) {
+      firstScheduledDay = dayId;
+    }
+    lastScheduledDay = dayId;
+    if (latestCompletionByDay[dayId] !== null) {
+      latestCompletedDay = dayId;
+      nextScheduledAfterLatestCompleted = null;
+    } else if (
+      latestCompletedDay !== null &&
+      nextScheduledAfterLatestCompleted === null
+    ) {
+      nextScheduledAfterLatestCompleted = dayId;
+    }
+  }
+
+  const validToday = isValidDateKey(todayKey);
+  const lastScheduledLatestCompletion =
+    lastScheduledDay !== null ? latestCompletionByDay[lastScheduledDay] : null;
+  const cycleRolledOver =
+    validToday &&
+    lastScheduledLatestCompletion !== null &&
+    todayKey >= getCycleResetDateKey(lastScheduledLatestCompletion);
+
+  let currentWorkoutDay: DayOfWeek;
+  if (firstScheduledDay === null) {
+    currentWorkoutDay = "monday";
+  } else if (!validToday || cycleRolledOver || latestCompletedDay === null) {
+    currentWorkoutDay = firstScheduledDay;
+  } else {
+    const latestDate = latestCompletionByDay[latestCompletedDay];
+    if (
+      nextScheduledAfterLatestCompleted !== null &&
+      latestDate !== null &&
+      todayKey > latestDate
+    ) {
+      currentWorkoutDay = nextScheduledAfterLatestCompleted;
+    } else {
+      currentWorkoutDay = latestCompletedDay;
+    }
+  }
+
+  return {
+    workoutsByDay,
+    cycleRolledOver,
+    currentWorkoutDay,
+  };
 }
 
 export function hasCycleRolledOver(
   workouts: readonly WorkoutProgressItem[] | undefined,
   todayKey: string,
 ): boolean {
-  if (!isValidDateKey(todayKey)) {
-    return false;
-  }
-
-  const scheduledDays = getScheduledDayProgress(workouts);
-  const lastScheduledDay = scheduledDays[scheduledDays.length - 1];
-  if (!lastScheduledDay?.latestCompletionDate) {
-    return false;
-  }
-
-  return (
-    todayKey >= getCycleResetDateKey(lastScheduledDay.latestCompletionDate)
-  );
+  return deriveWorkoutCycleState(workouts, todayKey).cycleRolledOver;
 }
 
 export function isWorkoutCompletedInCycle(
@@ -226,36 +276,5 @@ export function getCurrentWorkoutDay(
   workouts: readonly WorkoutProgressItem[] | undefined,
   todayKey: string,
 ): DayOfWeek {
-  const scheduledDays = getScheduledDayProgress(workouts);
-  if (scheduledDays.length === 0) {
-    return "monday";
-  }
-
-  if (!isValidDateKey(todayKey) || hasCycleRolledOver(workouts, todayKey)) {
-    return scheduledDays[0].day;
-  }
-
-  let latestCompletedIndex = -1;
-  for (let i = 0; i < scheduledDays.length; i += 1) {
-    if (scheduledDays[i].latestCompletionDate !== null) {
-      latestCompletedIndex = i;
-    }
-  }
-
-  if (latestCompletedIndex < 0) {
-    return scheduledDays[0].day;
-  }
-
-  const latestDay = scheduledDays[latestCompletedIndex];
-  const hasNextScheduledDay = latestCompletedIndex < scheduledDays.length - 1;
-
-  if (
-    hasNextScheduledDay &&
-    latestDay.latestCompletionDate !== null &&
-    todayKey > latestDay.latestCompletionDate
-  ) {
-    return scheduledDays[latestCompletedIndex + 1].day;
-  }
-
-  return latestDay.day;
+  return deriveWorkoutCycleState(workouts, todayKey).currentWorkoutDay;
 }

@@ -5,16 +5,16 @@ import { useQueryStates } from "nuqs";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import {
   type DayOfWeek,
-  getCurrentWorkoutDay,
+  deriveWorkoutCycleState,
   getMsUntilNextSriLankaMidnight,
   getTodayDateKey,
-  hasCycleRolledOver,
   type ThemeMode,
   type UserProfile,
 } from "@/components/gym/constants";
@@ -65,10 +65,13 @@ export function GymApp() {
     ? loadCachedWorkouts(activeUser)
     : undefined;
   const workouts = liveWorkouts ?? cachedWorkouts;
+  const isLoading = workouts === undefined;
   const isLiveConnected = liveWorkouts !== undefined;
   const resolvedTodayKey = todayKey || (isHydrated ? getTodayDateKey() : "");
-  const cycleRolledOver = hasCycleRolledOver(workouts, resolvedTodayKey);
-  const currentWorkoutDay = getCurrentWorkoutDay(workouts, resolvedTodayKey);
+  const { workoutsByDay, cycleRolledOver, currentWorkoutDay } = useMemo(
+    () => deriveWorkoutCycleState(workouts, resolvedTodayKey),
+    [workouts, resolvedTodayKey],
+  );
   const resolvedDay: DayOfWeek = nav.day ?? currentWorkoutDay;
   const isDayView = nav.view === "day";
   const activePivot: HubPivot = nav.view === "day" ? "today" : nav.view;
@@ -299,7 +302,8 @@ export function GymApp() {
             day={resolvedDay}
             todayKey={resolvedTodayKey}
             cycleRolledOver={cycleRolledOver}
-            workouts={workouts}
+            workoutsByDay={workoutsByDay}
+            isLoading={isLoading}
             isSynced={isLiveConnected}
             onChangeDay={handleChangeDay}
             onEditDay={navigateToScheduleDay}
@@ -316,7 +320,8 @@ export function GymApp() {
             editDay={resolvedDay}
             todayKey={resolvedTodayKey}
             cycleRolledOver={cycleRolledOver}
-            workouts={workouts}
+            workoutsByDay={workoutsByDay}
+            isLoading={isLoading}
             isSynced={isLiveConnected}
             onChangePivot={handleChangePivot}
             onSelectDay={navigateToDay}

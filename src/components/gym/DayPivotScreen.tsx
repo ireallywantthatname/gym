@@ -8,6 +8,7 @@ import {
   type DayOfWeek,
   type ThemeMode,
   type UserProfile,
+  type WorkoutsByDay,
 } from "./constants";
 import {
   type AppBarButtonItem,
@@ -24,7 +25,8 @@ interface DayPivotScreenProps {
   day: DayOfWeek;
   todayKey: string;
   cycleRolledOver: boolean;
-  workouts: Doc<"workouts">[] | undefined;
+  workoutsByDay: WorkoutsByDay<Doc<"workouts">>;
+  isLoading: boolean;
   isSynced: boolean;
   onChangeDay: (day: DayOfWeek) => void;
   onEditDay: (day: DayOfWeek) => void;
@@ -58,7 +60,8 @@ export function DayPivotScreen({
   day,
   todayKey,
   cycleRolledOver,
-  workouts,
+  workoutsByDay,
+  isLoading,
   isSynced,
   onChangeDay,
   onEditDay,
@@ -78,7 +81,6 @@ export function DayPivotScreen({
   );
 
   const nextUser: UserProfile = user === "akash" ? "achini" : "akash";
-  const isLoading = workouts === undefined;
   const activeIndex = Math.max(
     0,
     DAYS.findIndex((item) => item.id === day),
@@ -316,9 +318,6 @@ export function DayPivotScreen({
       >
         {DAYS.map((item, idx) => {
           const shouldMountPanel = Math.abs(idx - activeIndex) <= 1;
-          const dayWorkouts = shouldMountPanel
-            ? (workouts ?? []).filter((w) => w.day === item.id)
-            : [];
           return (
             <div
               key={item.id}
@@ -332,7 +331,7 @@ export function DayPivotScreen({
                   day={item.id}
                   todayKey={todayKey}
                   cycleRolledOver={cycleRolledOver}
-                  workouts={dayWorkouts}
+                  workouts={workoutsByDay[item.id]}
                   isLoading={isLoading}
                   isSynced={isSynced}
                   onEditDay={onEditDay}

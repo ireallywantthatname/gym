@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { Doc } from "../../../convex/_generated/dataModel";
-import type { DayOfWeek, ThemeMode, UserProfile } from "./constants";
+import type {
+  DayOfWeek,
+  ThemeMode,
+  UserProfile,
+  WorkoutsByDay,
+} from "./constants";
 import {
   type AppBarButtonItem,
   type AppBarMenuItem,
@@ -24,7 +29,8 @@ interface PivotHubScreenProps {
   editDay: DayOfWeek;
   todayKey: string;
   cycleRolledOver: boolean;
-  workouts: Doc<"workouts">[] | undefined;
+  workoutsByDay: WorkoutsByDay<Doc<"workouts">>;
+  isLoading: boolean;
   isSynced: boolean;
   onChangePivot: (pivot: HubPivot) => void;
   onSelectDay: (day: DayOfWeek) => void;
@@ -60,7 +66,8 @@ export function PivotHubScreen({
   editDay,
   todayKey,
   cycleRolledOver,
-  workouts,
+  workoutsByDay,
+  isLoading,
   isSynced,
   onChangePivot,
   onSelectDay,
@@ -81,12 +88,7 @@ export function PivotHubScreen({
   );
 
   const nextUser: UserProfile = user === "akash" ? "achini" : "akash";
-  const isLoading = workouts === undefined;
-
-  const todayWorkouts = useMemo(
-    () => (workouts ?? []).filter((w) => w.day === currentDay),
-    [workouts, currentDay],
-  );
+  const todayWorkouts = workoutsByDay[currentDay];
 
   const clearProgrammaticTarget = () => {
     programmaticTargetRef.current = null;
@@ -361,7 +363,7 @@ export function PivotHubScreen({
             currentDay={currentDay}
             todayKey={todayKey}
             cycleRolledOver={cycleRolledOver}
-            workouts={workouts}
+            workoutsByDay={workoutsByDay}
             isActive={activePivot === "week"}
             onSelectDay={onSelectDay}
           />
@@ -375,7 +377,7 @@ export function PivotHubScreen({
           <ScheduleEditorPanel
             user={user}
             day={editDay}
-            workouts={workouts ?? []}
+            workoutsByDay={workoutsByDay}
             isLoading={isLoading}
             onChangeDay={onChangeEditDay}
           />

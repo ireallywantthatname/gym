@@ -13,6 +13,7 @@ import {
   hasCycleRolledOver,
   type UserProfile,
   WORKOUT_SLOTS,
+  type WorkoutsByDay,
 } from "./constants";
 
 function compareWorkoutsByIndexOrder(
@@ -31,7 +32,7 @@ function compareWorkoutsByIndexOrder(
 interface ScheduleEditorPanelProps {
   user: UserProfile;
   day: DayOfWeek;
-  workouts: readonly Doc<"workouts">[];
+  workoutsByDay: WorkoutsByDay<Doc<"workouts">>;
   isLoading: boolean;
   onChangeDay: (day: DayOfWeek) => void;
 }
@@ -165,7 +166,7 @@ function WorkoutSlotInput({
 export function ScheduleEditorPanel({
   user,
   day,
-  workouts,
+  workoutsByDay,
   isLoading,
   onChangeDay,
 }: ScheduleEditorPanelProps) {
@@ -257,8 +258,17 @@ export function ScheduleEditorPanel({
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const dayConfig = DAY_MAP[day];
-  const dayWorkouts = workouts.filter((w) => w.day === day);
-  const filledCount = dayWorkouts.filter((w) => w.name.trim()).length;
+  const dayWorkouts = workoutsByDay[day];
+  const slotNameByOrder = new Map<number, string>();
+  let filledCount = 0;
+  for (const workout of dayWorkouts) {
+    if (!slotNameByOrder.has(workout.order)) {
+      slotNameByOrder.set(workout.order, workout.name);
+    }
+    if (workout.name.trim()) {
+      filledCount += 1;
+    }
+  }
 
   return (
     <div className="px-5 pt-0.5 pb-6">
@@ -318,20 +328,17 @@ export function ScheduleEditorPanel({
       </div>
 
       <div className="flex flex-col gap-2.5">
-        {WORKOUT_SLOTS.map((slot) => {
-          const existing = dayWorkouts.find((w) => w.order === slot);
-          return (
-            <WorkoutSlotInput
-              key={`${user}-${day}-${slot}`}
-              user={user}
-              day={day}
-              slot={slot}
-              initialName={existing?.name ?? ""}
-              disabled={isLoading}
-              onUpsertSlot={upsertWorkoutSlot}
-            />
-          );
-        })}
+        {WORKOUT_SLOTS.map((slot) => (
+          <WorkoutSlotInput
+            key={`${user}-${day}-${slot}`}
+            user={user}
+            day={day}
+            slot={slot}
+            initialName={slotNameByOrder.get(slot) ?? ""}
+            disabled={isLoading}
+            onUpsertSlot={upsertWorkoutSlot}
+          />
+        ))}
       </div>
     </div>
   );

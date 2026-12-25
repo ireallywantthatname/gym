@@ -13,6 +13,7 @@ import {
   type DayOfWeek,
   isWorkoutCompletedInCycle,
   type UserProfile,
+  type WorkoutsByDay,
 } from "./constants";
 
 interface WeekLiveTilesProps {
@@ -20,7 +21,7 @@ interface WeekLiveTilesProps {
   currentDay: DayOfWeek;
   todayKey: string;
   cycleRolledOver: boolean;
-  workouts: Doc<"workouts">[] | undefined;
+  workoutsByDay: WorkoutsByDay<Doc<"workouts">>;
   isActive: boolean;
   onSelectDay: (day: DayOfWeek) => void;
 }
@@ -52,7 +53,7 @@ export function WeekLiveTiles({
   currentDay,
   todayKey,
   cycleRolledOver,
-  workouts,
+  workoutsByDay,
   isActive,
   onSelectDay,
 }: WeekLiveTilesProps) {
@@ -77,27 +78,29 @@ export function WeekLiveTiles({
       saturday: { names: [], completedCount: 0, nextIncomplete: null },
     };
 
-    for (const workout of workouts ?? []) {
-      const trimmed = workout.name.trim();
-      if (!trimmed) {
-        continue;
-      }
-      const bucket = grouped[workout.day];
-      bucket.names.push(trimmed);
-      const completed = isWorkoutCompletedInCycle(
-        workout.lastCompletedDate,
-        todayKey,
-        cycleRolledOver,
-      );
-      if (completed) {
-        bucket.completedCount += 1;
-      } else if (bucket.nextIncomplete === null) {
-        bucket.nextIncomplete = trimmed;
+    for (const dayConfig of DAYS) {
+      const bucket = grouped[dayConfig.id];
+      for (const workout of workoutsByDay[dayConfig.id]) {
+        const trimmed = workout.name.trim();
+        if (!trimmed) {
+          continue;
+        }
+        bucket.names.push(trimmed);
+        const completed = isWorkoutCompletedInCycle(
+          workout.lastCompletedDate,
+          todayKey,
+          cycleRolledOver,
+        );
+        if (completed) {
+          bucket.completedCount += 1;
+        } else if (bucket.nextIncomplete === null) {
+          bucket.nextIncomplete = trimmed;
+        }
       }
     }
 
     return grouped;
-  }, [workouts, todayKey, cycleRolledOver]);
+  }, [workoutsByDay, todayKey, cycleRolledOver]);
 
   const statsRef = useRef(statsByDay);
   statsRef.current = statsByDay;
