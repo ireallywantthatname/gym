@@ -174,9 +174,9 @@ textarea {
 }
 
 .metro-stage[data-transition="forward-out"] .metro-item {
-  animation: metroTurnstileForwardOut 140ms cubic-bezier(0.7, 0, 0.84, 0)
+  animation: metroTurnstileForwardOut 80ms cubic-bezier(0.7, 0, 0.84, 0)
     forwards;
-  animation-delay: calc(var(--metro-i, 0) * 14ms);
+  animation-delay: calc(var(--metro-i, 0) * 8ms);
 }
 
 .metro-stage[data-transition="forward-in"] .metro-item {
@@ -185,13 +185,51 @@ textarea {
 }
 
 .metro-stage[data-transition="back-out"] .metro-item {
-  animation: metroTurnstileBackOut 140ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
-  animation-delay: calc(var(--metro-i, 0) * 14ms);
+  animation: metroTurnstileBackOut 80ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  animation-delay: calc(var(--metro-i, 0) * 8ms);
 }
 
 .metro-stage[data-transition="back-in"] .metro-item {
   animation: metroTurnstileBackIn 280ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
   animation-delay: calc(var(--metro-i, 0) * 20ms);
+}
+
+html[data-nav-direction] .metro-stage {
+  view-transition-name: metro-stage;
+}
+
+html[data-nav-direction]::view-transition-old(root),
+html[data-nav-direction]::view-transition-new(root) {
+  animation: none;
+}
+
+html[data-nav-direction]::view-transition-image-pair(metro-stage) {
+  perspective: 1100px;
+  perspective-origin: 0% 50%;
+}
+
+html[data-nav-direction]::view-transition-old(metro-stage),
+html[data-nav-direction]::view-transition-new(metro-stage) {
+  transform-origin: -24px 50%;
+  backface-visibility: hidden;
+}
+
+html[data-nav-direction="forward"]::view-transition-old(metro-stage) {
+  animation: metroTurnstileForwardOut 80ms cubic-bezier(0.7, 0, 0.84, 0)
+    forwards;
+}
+
+html[data-nav-direction="forward"]::view-transition-new(metro-stage) {
+  animation: metroTurnstileForwardIn 240ms cubic-bezier(0.1, 0.9, 0.2, 1) 40ms
+    both;
+}
+
+html[data-nav-direction="back"]::view-transition-old(metro-stage) {
+  animation: metroTurnstileBackOut 80ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+html[data-nav-direction="back"]::view-transition-new(metro-stage) {
+  animation: metroTurnstileBackIn 240ms cubic-bezier(0.1, 0.9, 0.2, 1) 40ms both;
 }
 
 .metro-tilt {
@@ -320,7 +358,9 @@ textarea {
 
 @media (prefers-reduced-motion: reduce) {
   .metro-stage[data-transition] .metro-item,
-  .metro-progress-dot {
+  .metro-progress-dot,
+  html[data-nav-direction]::view-transition-old(metro-stage),
+  html[data-nav-direction]::view-transition-new(metro-stage) {
     animation: none;
   }
 

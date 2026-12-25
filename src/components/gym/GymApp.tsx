@@ -35,6 +35,35 @@ import { api } from "../../../convex/_generated/api";
 type TurnstileTransition =
   "idle" | "forward-in" | "forward-out" | "back-in" | "back-out";
 
+type NavigationDirection = "forward" | "back";
+
+interface ViewTransitionLike {
+  finished: Promise<void>;
+}
+
+type StartViewTransitionFn = (
+  callback: () => void | Promise<void>,
+) => ViewTransitionLike;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function getStartViewTransition(): StartViewTransitionFn | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const docWithTransition = document as Document & {
+    startViewTransition?: StartViewTransitionFn;
+  };
+  return typeof docWithTransition.startViewTransition === "function"
+    ? docWithTransition.startViewTransition.bind(document)
+    : null;
+}
+
 function applyThemeColorMeta(theme: ThemeMode) {
   const color = theme === "dark" ? "#000000" : "#ffffff";
   const existing = document.querySelector('meta[name="theme-color"]');
@@ -78,6 +107,12 @@ export function GymApp() {
   const viewDepth = isDayView ? 1 : 0;
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewTransitionResolveRef = useRef<(() => void) | null>(null);
+  const viewTransitionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const viewTransitionSeqRef = useRef(0);
+  const suppressEnterAnimationRef = useRef(false);
   const pushedDepthRef = useRef(0);
   const prevDepthRef = useRef(viewDepth);
   const pendingInRef = useRef<"forward-in" | "back-in" | null>(null);
@@ -164,8 +199,28 @@ export function GymApp() {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
+      if (viewTransitionTimeoutRef.current) {
+        clearTimeout(viewTransitionTimeoutRef.current);
+      }
+      if (viewTransitionResolveRef.current) {
+        viewTransitionResolveRef.current();
+        viewTransitionResolveRef.current = null;
+      }
+      delete document.documentElement.dataset.navDirection;
     };
   }, []);
+
+  useEffect(() => {
+    if (transition !== "forward-in" && transition !== "back-in") {
+      return;
+    }
+    const idleTimer = setTimeout(() => {
+      setTransition("idle");
+    }, 480);
+    return () => {
+      clearTimeout(idleTimer);
+    };
+  }, [transition]);
 
   useLayoutEffect(() => {
     const prevDepth = prevDepthRef.current;
@@ -174,6 +229,34 @@ export function GymApp() {
     }
     prevDepthRef.current = viewDepth;
 
+    const wasProgrammatic =
+      viewTransitionResolveRef.current !== null ||
+      suppressEnterAnimationRef.current ||
+      pendingInRef.current !== null;
+
+    if (!wasProgrammatic) {
+      if (viewDepth < prevDepth) {
+        pushedDepthRef.current = Math.max(0, pushedDepthRef.current - 1);
+      } else {
+        pushedDepthRef.current += 1;
+      }
+    }
+
+    if (viewTransitionResolveRef.current) {
+      suppressEnterAnimationRef.current = false;
+      pendingInRef.current = null;
+      setTransition("idle");
+      viewTransitionResolveRef.current();
+      return;
+    }
+
+    if (suppressEnterAnimationRef.current || prefersReducedMotion()) {
+      suppressEnterAnimationRef.current = false;
+      pendingInRef.current = null;
+      setTransition("idle");
+      return;
+    }
+
     if (pendingInRef.current) {
       const nextIn = pendingInRef.current;
       pendingInRef.current = null;
@@ -181,24 +264,90 @@ export function GymApp() {
       return;
     }
 
-    if (viewDepth < prevDepth) {
-      pushedDepthRef.current = Math.max(0, pushedDepthRef.current - 1);
-      setTransition("back-in");
-    } else {
-      pushedDepthRef.current += 1;
-      setTransition("forward-in");
-    }
+    setTransition(viewDepth < prevDepth ? "back-in" : "forward-in");
   }, [viewDepth]);
 
-  const navigateToDay = (nextDay: DayOfWeek) => {
+  const runNavigation = (
+    direction: NavigationDirection,
+    performNavigation: () => void,
+  ) => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-    setTransition("forward-out");
+    if (viewTransitionTimeoutRef.current) {
+      clearTimeout(viewTransitionTimeoutRef.current);
+      viewTransitionTimeoutRef.current = null;
+    }
+    if (viewTransitionResolveRef.current) {
+      viewTransitionResolveRef.current();
+      viewTransitionResolveRef.current = null;
+    }
+
+    if (prefersReducedMotion()) {
+      suppressEnterAnimationRef.current = true;
+      setTransition("idle");
+      performNavigation();
+      return;
+    }
+
+    const startViewTransition = getStartViewTransition();
+    if (startViewTransition) {
+      suppressEnterAnimationRef.current = true;
+      setTransition("idle");
+      const seq = ++viewTransitionSeqRef.current;
+      document.documentElement.dataset.navDirection = direction;
+
+      try {
+        const vt = startViewTransition(
+          () =>
+            new Promise<void>((resolve) => {
+              const finishUpdate = () => {
+                if (viewTransitionTimeoutRef.current) {
+                  clearTimeout(viewTransitionTimeoutRef.current);
+                  viewTransitionTimeoutRef.current = null;
+                }
+                if (viewTransitionResolveRef.current === finishUpdate) {
+                  viewTransitionResolveRef.current = null;
+                }
+                resolve();
+              };
+              viewTransitionResolveRef.current = finishUpdate;
+              viewTransitionTimeoutRef.current = setTimeout(() => {
+                suppressEnterAnimationRef.current = false;
+                finishUpdate();
+              }, 250);
+              performNavigation();
+            }),
+        );
+        void vt.finished
+          .catch(() => {})
+          .finally(() => {
+            if (viewTransitionSeqRef.current === seq) {
+              delete document.documentElement.dataset.navDirection;
+            }
+          });
+      } catch {
+        if (viewTransitionSeqRef.current === seq) {
+          delete document.documentElement.dataset.navDirection;
+        }
+        suppressEnterAnimationRef.current = false;
+        performNavigation();
+      }
+      return;
+    }
+
+    setTransition(direction === "forward" ? "forward-out" : "back-out");
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
+      pendingInRef.current = direction === "forward" ? "forward-in" : "back-in";
+      performNavigation();
+    }, 80);
+  };
+
+  const navigateToDay = (nextDay: DayOfWeek) => {
+    runNavigation("forward", () => {
       pushedDepthRef.current += 1;
-      pendingInRef.current = "forward-in";
       void setNav(
         {
           view: "day",
@@ -206,17 +355,11 @@ export function GymApp() {
         },
         { history: "push" },
       );
-    }, 140);
+    });
   };
 
   const navigateBack = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-    }
-    setTransition("back-out");
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      pendingInRef.current = "back-in";
+    runNavigation("back", () => {
       if (pushedDepthRef.current > 0) {
         pushedDepthRef.current -= 1;
         window.history.back();
@@ -229,18 +372,12 @@ export function GymApp() {
         },
         { history: "replace" },
       );
-    }, 140);
+    });
   };
 
   const navigateToScheduleDay = (targetDay: DayOfWeek) => {
     if (isDayView) {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-      setTransition("back-out");
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        pendingInRef.current = "back-in";
+      runNavigation("back", () => {
         pushedDepthRef.current = Math.max(0, pushedDepthRef.current - 1);
         void setNav(
           {
@@ -249,7 +386,7 @@ export function GymApp() {
           },
           { history: "replace" },
         );
-      }, 140);
+      });
       return;
     }
 
