@@ -26,63 +26,25 @@ interface WorkoutChecklistProps {
   showDayTitle?: boolean;
 }
 
+type UpdateNotesFn = (args: {
+  id: Id<"workouts">;
+  notes: string;
+}) => Promise<unknown>;
+
+type SetCompletedFn = (args: {
+  id: Id<"workouts">;
+  completedDate: string | undefined;
+}) => Promise<unknown>;
+
 function useWorkoutRowState(
   workout: Doc<"workouts">,
   todayKey: string,
   cycleRolledOver: boolean,
   isSynced: boolean,
+  updateNotes: UpdateNotesFn,
+  setCompletedMutation: SetCompletedFn,
 ) {
   const isOptimistic = isOptimisticWorkoutId(workout._id);
-  const updateNotes = useMutation(
-    api.workouts.updateNotes,
-  ).withOptimisticUpdate((localStore, args) => {
-    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
-      user: workout.user,
-    });
-    if (!currentWorkouts) {
-      return;
-    }
-    localStore.setQuery(
-      api.workouts.listByUser,
-      { user: workout.user },
-      currentWorkouts.map((item) =>
-        item._id === args.id ? { ...item, notes: args.notes } : item,
-      ),
-    );
-  });
-  const setCompletedMutation = useMutation(
-    api.workouts.setCompleted,
-  ).withOptimisticUpdate((localStore, args) => {
-    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
-      user: workout.user,
-    });
-    if (!currentWorkouts) {
-      return;
-    }
-    const shouldClearCycle =
-      args.completedDate !== undefined &&
-      hasCycleRolledOver(currentWorkouts, args.completedDate);
-    localStore.setQuery(
-      api.workouts.listByUser,
-      { user: workout.user },
-      currentWorkouts.map((item) => {
-        if (item._id !== args.id) {
-          if (shouldClearCycle && item.lastCompletedDate !== undefined) {
-            const cleared = { ...item };
-            delete cleared.lastCompletedDate;
-            return cleared;
-          }
-          return item;
-        }
-        if (args.completedDate === undefined) {
-          const next = { ...item };
-          delete next.lastCompletedDate;
-          return next;
-        }
-        return { ...item, lastCompletedDate: args.completedDate };
-      }),
-    );
-  });
 
   const [notes, setNotes] = useState(workout.notes);
   const [optimisticCompleted, setOptimisticCompleted] = useState<
@@ -112,24 +74,41 @@ function useWorkoutRowState(
     }
   }, [workout.notes]);
 
+  const flushNotes = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const id = workoutIdRef.current;
+    const pendingNotes = latestNotesRef.current;
+    if (
+      !id ||
+      isOptimisticWorkoutId(id) ||
+      pendingNotes === lastSyncedNotesRef.current
+    ) {
+      return;
+    }
+    const previousSynced = lastSyncedNotesRef.current;
+    lastSyncedNotesRef.current = pendingNotes;
+    try {
+      void updateNotesRef.current({ id, notes: pendingNotes }).catch(() => {
+        if (lastSyncedNotesRef.current === pendingNotes) {
+          lastSyncedNotesRef.current = previousSynced;
+        }
+      });
+    } catch {
+      if (lastSyncedNotesRef.current === pendingNotes) {
+        lastSyncedNotesRef.current = previousSynced;
+      }
+    }
+  };
+
+  const flushNotesRef = useRef(flushNotes);
+  flushNotesRef.current = flushNotes;
+
   useEffect(() => {
     return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      if (
-        workoutIdRef.current &&
-        !isOptimisticWorkoutId(workoutIdRef.current) &&
-        latestNotesRef.current !== lastSyncedNotesRef.current
-      ) {
-        const pendingNotes = latestNotesRef.current;
-        lastSyncedNotesRef.current = pendingNotes;
-        try {
-          void updateNotesRef
-            .current({ id: workoutIdRef.current, notes: pendingNotes })
-            .catch(() => {});
-        } catch {}
-      }
+      flushNotesRef.current();
     };
   }, []);
 
@@ -144,7 +123,7 @@ function useWorkoutRowState(
     const previousSynced = lastSyncedNotesRef.current;
     lastSyncedNotesRef.current = nextNotes;
     try {
-      await updateNotes({ id, notes: nextNotes });
+      await updateNotesRef.current({ id, notes: nextNotes });
     } catch {
       if (lastSyncedNotesRef.current === nextNotes) {
         lastSyncedNotesRef.current = previousSynced;
@@ -161,15 +140,13 @@ function useWorkoutRowState(
       clearTimeout(debounceTimerRef.current);
     }
     debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
       void persistNotes(workout._id, value);
     }, 300);
   };
 
   const handleBlur = () => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    void persistNotes(workout._id, notes);
+    flushNotes();
   };
 
   const handleToggleCompleted = () => {
@@ -207,6 +184,7 @@ function useWorkoutRowState(
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
+    flushNotes,
   };
 }
 
@@ -217,6 +195,8 @@ interface WorkoutRowProps {
   cycleRolledOver: boolean;
   isSynced: boolean;
   isExpanded: boolean;
+  onUpdateNotes: UpdateNotesFn;
+  onSetCompleted: SetCompletedFn;
   onToggleExpand: () => void;
 }
 
@@ -227,6 +207,8 @@ function WorkoutRow({
   cycleRolledOver,
   isSynced,
   isExpanded,
+  onUpdateNotes,
+  onSetCompleted,
   onToggleExpand,
 }: WorkoutRowProps) {
   const {
@@ -236,7 +218,53 @@ function WorkoutRow({
     handleNotesChange,
     handleBlur,
     handleToggleCompleted,
-  } = useWorkoutRowState(workout, todayKey, cycleRolledOver, isSynced);
+    flushNotes,
+  } = useWorkoutRowState(
+    workout,
+    todayKey,
+    cycleRolledOver,
+    isSynced,
+    onUpdateNotes,
+    onSetCompleted,
+  );
+
+  const [isNotesMounted, setIsNotesMounted] = useState(isExpanded);
+  const prevExpandedRef = useRef(isExpanded);
+  const flushNotesRef = useRef(flushNotes);
+  flushNotesRef.current = flushNotes;
+
+  if (isExpanded && !isNotesMounted) {
+    setIsNotesMounted(true);
+  }
+
+  useEffect(() => {
+    const wasExpanded = prevExpandedRef.current;
+    prevExpandedRef.current = isExpanded;
+
+    if (wasExpanded && !isExpanded) {
+      flushNotesRef.current();
+    }
+
+    if (isExpanded || !isNotesMounted) {
+      return;
+    }
+
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setIsNotesMounted(false);
+      return;
+    }
+
+    const closeTimer = setTimeout(() => {
+      setIsNotesMounted(false);
+    }, 200);
+
+    return () => {
+      clearTimeout(closeTimer);
+    };
+  }, [isExpanded, isNotesMounted]);
 
   const notePreview = notes.trim();
 
@@ -302,18 +330,20 @@ function WorkoutRow({
 
       <div className="metro-accordion-grid" data-open={isExpanded}>
         <div className="metro-accordion-inner">
-          <div className="pt-2 pb-1 pl-[44px]">
-            <textarea
-              value={notes}
-              disabled={isOptimistic}
-              onChange={(event) => handleNotesChange(event.target.value)}
-              onBlur={handleBlur}
-              rows={3}
-              placeholder="add notes..."
-              aria-label={`Notes for ${workout.name}`}
-              className="metro-input w-full resize-none px-3 py-2.5 text-[1rem] leading-[1.45] disabled:opacity-50"
-            />
-          </div>
+          {isNotesMounted && (
+            <div className="pt-2 pb-1 pl-[44px]">
+              <textarea
+                value={notes}
+                disabled={isOptimistic}
+                onChange={(event) => handleNotesChange(event.target.value)}
+                onBlur={handleBlur}
+                rows={3}
+                placeholder="add notes..."
+                aria-label={`Notes for ${workout.name}`}
+                className="metro-input w-full resize-none px-3 py-2.5 text-[1rem] leading-[1.45] disabled:opacity-50"
+              />
+            </div>
+          )}
         </div>
       </div>
     </article>
@@ -331,6 +361,58 @@ export function WorkoutChecklist({
   onEditDay,
   showDayTitle = false,
 }: WorkoutChecklistProps) {
+  const updateNotes = useMutation(
+    api.workouts.updateNotes,
+  ).withOptimisticUpdate((localStore, args) => {
+    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
+      user,
+    });
+    if (!currentWorkouts) {
+      return;
+    }
+    localStore.setQuery(
+      api.workouts.listByUser,
+      { user },
+      currentWorkouts.map((item) =>
+        item._id === args.id ? { ...item, notes: args.notes } : item,
+      ),
+    );
+  });
+
+  const setCompletedMutation = useMutation(
+    api.workouts.setCompleted,
+  ).withOptimisticUpdate((localStore, args) => {
+    const currentWorkouts = localStore.getQuery(api.workouts.listByUser, {
+      user,
+    });
+    if (!currentWorkouts) {
+      return;
+    }
+    const shouldClearCycle =
+      args.completedDate !== undefined &&
+      hasCycleRolledOver(currentWorkouts, args.completedDate);
+    localStore.setQuery(
+      api.workouts.listByUser,
+      { user },
+      currentWorkouts.map((item) => {
+        if (item._id !== args.id) {
+          if (shouldClearCycle && item.lastCompletedDate !== undefined) {
+            const cleared = { ...item };
+            delete cleared.lastCompletedDate;
+            return cleared;
+          }
+          return item;
+        }
+        if (args.completedDate === undefined) {
+          const next = { ...item };
+          delete next.lastCompletedDate;
+          return next;
+        }
+        return { ...item, lastCompletedDate: args.completedDate };
+      }),
+    );
+  });
+
   const [expandedId, setExpandedId] = useState<Id<"workouts"> | null>(null);
   const [prevScope, setPrevScope] = useState({ user, day });
 
@@ -426,6 +508,8 @@ export function WorkoutChecklist({
               cycleRolledOver={cycleRolledOver}
               isSynced={isSynced}
               isExpanded={activeExpandedId === workout._id}
+              onUpdateNotes={updateNotes}
+              onSetCompleted={setCompletedMutation}
               onToggleExpand={() => {
                 setExpandedId((prev) =>
                   prev === workout._id ? null : workout._id,

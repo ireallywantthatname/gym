@@ -64,6 +64,10 @@ export function DayPivotScreen({
 
   const nextUser: UserProfile = user === "akash" ? "achini" : "akash";
   const isLoading = workouts === undefined;
+  const activeIndex = Math.max(
+    0,
+    DAYS.findIndex((item) => item.id === day),
+  );
 
   useEffect(() => {
     const container = trackRef.current;
@@ -211,8 +215,11 @@ export function DayPivotScreen({
         onTouchStart={clearProgrammaticTarget}
         className="no-scrollbar flex flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
       >
-        {DAYS.map((item) => {
-          const dayWorkouts = (workouts ?? []).filter((w) => w.day === item.id);
+        {DAYS.map((item, idx) => {
+          const shouldMountPanel = Math.abs(idx - activeIndex) <= 1;
+          const dayWorkouts = shouldMountPanel
+            ? (workouts ?? []).filter((w) => w.day === item.id)
+            : [];
           return (
             <div
               key={item.id}
@@ -220,16 +227,18 @@ export function DayPivotScreen({
               aria-label={`${item.label} workout`}
               className="no-scrollbar h-full w-full shrink-0 snap-center overflow-y-auto"
             >
-              <WorkoutChecklist
-                user={user}
-                day={item.id}
-                todayKey={todayKey}
-                cycleRolledOver={cycleRolledOver}
-                workouts={dayWorkouts}
-                isLoading={isLoading}
-                isSynced={isSynced}
-                onEditDay={onEditDay}
-              />
+              {shouldMountPanel && (
+                <WorkoutChecklist
+                  user={user}
+                  day={item.id}
+                  todayKey={todayKey}
+                  cycleRolledOver={cycleRolledOver}
+                  workouts={dayWorkouts}
+                  isLoading={isLoading}
+                  isSynced={isSynced}
+                  onEditDay={onEditDay}
+                />
+              )}
             </div>
           );
         })}

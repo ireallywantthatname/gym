@@ -36,12 +36,20 @@ interface ScheduleEditorPanelProps {
   onChangeDay: (day: DayOfWeek) => void;
 }
 
+type UpsertWorkoutSlotFn = (args: {
+  user: UserProfile;
+  day: DayOfWeek;
+  slot: number;
+  name: string;
+}) => Promise<unknown>;
+
 interface WorkoutSlotInputProps {
   user: UserProfile;
   day: DayOfWeek;
   slot: number;
   initialName: string;
   disabled: boolean;
+  onUpsertSlot: UpsertWorkoutSlotFn;
 }
 
 function WorkoutSlotInput({
@@ -50,7 +58,117 @@ function WorkoutSlotInput({
   slot,
   initialName,
   disabled,
+  onUpsertSlot,
 }: WorkoutSlotInputProps) {
+  const [name, setName] = useState(initialName);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncedNameRef = useRef(initialName.trim());
+  const latestNameRef = useRef(initialName);
+  latestNameRef.current = name;
+  const upsertRef = useRef(onUpsertSlot);
+  upsertRef.current = onUpsertSlot;
+  const metaRef = useRef({ user, day, slot });
+  metaRef.current = { user, day, slot };
+
+  useEffect(() => {
+    const trimmedInitial = initialName.trim();
+    if (trimmedInitial !== lastSyncedNameRef.current) {
+      setName(initialName);
+      lastSyncedNameRef.current = trimmedInitial;
+    }
+  }, [initialName]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      const pendingName = latestNameRef.current.trim();
+      if (pendingName !== lastSyncedNameRef.current) {
+        lastSyncedNameRef.current = pendingName;
+        const target = metaRef.current;
+        try {
+          void upsertRef
+            .current({
+              user: target.user,
+              day: target.day,
+              slot: target.slot,
+              name: pendingName,
+            })
+            .catch(() => {});
+        } catch {}
+      }
+    };
+  }, []);
+
+  const persistSlot = async (nextName: string) => {
+    const trimmedNext = nextName.trim();
+    if (trimmedNext === lastSyncedNameRef.current) {
+      return;
+    }
+    const previousSynced = lastSyncedNameRef.current;
+    lastSyncedNameRef.current = trimmedNext;
+    try {
+      await upsertRef.current({
+        user,
+        day,
+        slot,
+        name: trimmedNext,
+      });
+    } catch {
+      if (lastSyncedNameRef.current === trimmedNext) {
+        lastSyncedNameRef.current = previousSynced;
+      }
+    }
+  };
+
+  const handleChange = (value: string) => {
+    setName(value);
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      void persistSlot(value);
+    }, 300);
+  };
+
+  const handleBlur = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    const trimmed = name.trim();
+    if (trimmed !== name) {
+      setName(trimmed);
+    }
+    void persistSlot(trimmed);
+  };
+
+  return (
+    <div
+      style={{ "--metro-i": slot + 1 } as CSSProperties}
+      className="metro-item"
+    >
+      <input
+        type="text"
+        value={name}
+        disabled={disabled}
+        onChange={(event) => handleChange(event.target.value)}
+        onBlur={handleBlur}
+        placeholder={`exercise ${slot + 1}`}
+        aria-label={`${day} exercise ${slot + 1}`}
+        className="metro-input h-11 w-full px-3 text-[1rem] font-normal leading-none disabled:opacity-50"
+      />
+    </div>
+  );
+}
+
+export function ScheduleEditorPanel({
+  user,
+  day,
+  workouts,
+  isLoading,
+  onChangeDay,
+}: ScheduleEditorPanelProps) {
   const upsertWorkoutSlot = useMutation(
     api.workouts.upsertWorkoutSlot,
   ).withOptimisticUpdate((localStore, args) => {
@@ -136,115 +254,7 @@ function WorkoutSlotInput({
       [...baseWorkouts, optimisticWorkout].sort(compareWorkoutsByIndexOrder),
     );
   });
-  const [name, setName] = useState(initialName);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSyncedNameRef = useRef(initialName.trim());
-  const latestNameRef = useRef(initialName);
-  latestNameRef.current = name;
-  const upsertRef = useRef(upsertWorkoutSlot);
-  upsertRef.current = upsertWorkoutSlot;
-  const metaRef = useRef({ user, day, slot });
-  metaRef.current = { user, day, slot };
 
-  useEffect(() => {
-    const trimmedInitial = initialName.trim();
-    if (trimmedInitial !== lastSyncedNameRef.current) {
-      setName(initialName);
-      lastSyncedNameRef.current = trimmedInitial;
-    }
-  }, [initialName]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      const pendingName = latestNameRef.current.trim();
-      if (pendingName !== lastSyncedNameRef.current) {
-        lastSyncedNameRef.current = pendingName;
-        const target = metaRef.current;
-        try {
-          void upsertRef
-            .current({
-              user: target.user,
-              day: target.day,
-              slot: target.slot,
-              name: pendingName,
-            })
-            .catch(() => {});
-        } catch {}
-      }
-    };
-  }, []);
-
-  const persistSlot = async (nextName: string) => {
-    const trimmedNext = nextName.trim();
-    if (trimmedNext === lastSyncedNameRef.current) {
-      return;
-    }
-    const previousSynced = lastSyncedNameRef.current;
-    lastSyncedNameRef.current = trimmedNext;
-    try {
-      await upsertWorkoutSlot({
-        user,
-        day,
-        slot,
-        name: trimmedNext,
-      });
-    } catch {
-      if (lastSyncedNameRef.current === trimmedNext) {
-        lastSyncedNameRef.current = previousSynced;
-      }
-    }
-  };
-
-  const handleChange = (value: string) => {
-    setName(value);
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    debounceTimerRef.current = setTimeout(() => {
-      void persistSlot(value);
-    }, 300);
-  };
-
-  const handleBlur = () => {
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    const trimmed = name.trim();
-    if (trimmed !== name) {
-      setName(trimmed);
-    }
-    void persistSlot(trimmed);
-  };
-
-  return (
-    <div
-      style={{ "--metro-i": slot + 1 } as CSSProperties}
-      className="metro-item"
-    >
-      <input
-        type="text"
-        value={name}
-        disabled={disabled}
-        onChange={(event) => handleChange(event.target.value)}
-        onBlur={handleBlur}
-        placeholder={`exercise ${slot + 1}`}
-        aria-label={`${day} exercise ${slot + 1}`}
-        className="metro-input h-11 w-full px-3 text-[1rem] font-normal leading-none disabled:opacity-50"
-      />
-    </div>
-  );
-}
-
-export function ScheduleEditorPanel({
-  user,
-  day,
-  workouts,
-  isLoading,
-  onChangeDay,
-}: ScheduleEditorPanelProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const dayConfig = DAY_MAP[day];
   const dayWorkouts = workouts.filter((w) => w.day === day);
@@ -318,6 +328,7 @@ export function ScheduleEditorPanel({
               slot={slot}
               initialName={existing?.name ?? ""}
               disabled={isLoading}
+              onUpsertSlot={upsertWorkoutSlot}
             />
           );
         })}
