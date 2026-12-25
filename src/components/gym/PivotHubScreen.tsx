@@ -268,6 +268,7 @@ export function PivotHubScreen({
             todayKey={todayKey}
             cycleRolledOver={cycleRolledOver}
             workouts={workouts}
+            isActive={activePivot === "week"}
             onSelectDay={onSelectDay}
           />
         </div>

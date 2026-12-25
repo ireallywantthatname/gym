@@ -21,6 +21,7 @@ interface WeekLiveTilesProps {
   todayKey: string;
   cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
+  isActive: boolean;
   onSelectDay: (day: DayOfWeek) => void;
 }
 
@@ -52,6 +53,7 @@ export function WeekLiveTiles({
   todayKey,
   cycleRolledOver,
   workouts,
+  isActive,
   onSelectDay,
 }: WeekLiveTilesProps) {
   const [turns, setTurns] = useState<Record<DayOfWeek, number>>(INITIAL_TURNS);
@@ -111,6 +113,10 @@ export function WeekLiveTiles({
   }, [user]);
 
   useEffect(() => {
+    if (!isActive) {
+      return;
+    }
+
     if (
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -121,8 +127,46 @@ export function WeekLiveTiles({
     let schedulerTimer: ReturnType<typeof setTimeout> | null = null;
     const flipBackTimers = new Map<DayOfWeek, ReturnType<typeof setTimeout>>();
 
+    const clearTimers = () => {
+      if (schedulerTimer) {
+        clearTimeout(schedulerTimer);
+        schedulerTimer = null;
+      }
+      for (const timer of flipBackTimers.values()) {
+        clearTimeout(timer);
+      }
+      flipBackTimers.clear();
+    };
+
+    const scheduleFlipBack = (targetDay: DayOfWeek, delayMs: number) => {
+      const existingReturn = flipBackTimers.get(targetDay);
+      if (existingReturn) {
+        clearTimeout(existingReturn);
+      }
+
+      const returnTimer = setTimeout(() => {
+        flipBackTimers.delete(targetDay);
+        setTurns((prev) => {
+          if (prev[targetDay] % 2 === 1) {
+            return {
+              ...prev,
+              [targetDay]: prev[targetDay] + 1,
+            };
+          }
+          return prev;
+        });
+      }, delayMs);
+
+      flipBackTimers.set(targetDay, returnTimer);
+    };
+
     const scheduleNextFlip = (delayMs: number) => {
       schedulerTimer = setTimeout(() => {
+        schedulerTimer = null;
+        if (document.visibilityState !== "visible") {
+          return;
+        }
+
         const currentStats = statsRef.current;
         const currentTurns = turnsRef.current;
 
@@ -161,49 +205,49 @@ export function WeekLiveTiles({
             [targetDay]: prev[targetDay] + 1,
           }));
 
-          const existingReturn = flipBackTimers.get(targetDay);
-          if (existingReturn) {
-            clearTimeout(existingReturn);
-          }
-
-          const returnTimer = setTimeout(
-            () => {
-              flipBackTimers.delete(targetDay);
-              setTurns((prev) => {
-                if (prev[targetDay] % 2 === 1) {
-                  return {
-                    ...prev,
-                    [targetDay]: prev[targetDay] + 1,
-                  };
-                }
-                return prev;
-              });
-            },
-            randomBetween(3600, 5200),
-          );
-
-          flipBackTimers.set(targetDay, returnTimer);
+          scheduleFlipBack(targetDay, randomBetween(3600, 5200));
         }
 
         scheduleNextFlip(randomBetween(2400, 4000));
       }, delayMs);
     };
 
-    scheduleNextFlip(1600);
+    const startScheduler = () => {
+      clearTimers();
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      const currentTurns = turnsRef.current;
+      for (const day of DAYS) {
+        if (currentTurns[day.id] % 2 === 1) {
+          scheduleFlipBack(day.id, randomBetween(2000, 3600));
+        }
+      }
+      scheduleNextFlip(1600);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        startScheduler();
+      } else {
+        clearTimers();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    startScheduler();
 
     return () => {
-      if (schedulerTimer) {
-        clearTimeout(schedulerTimer);
-      }
-      for (const timer of flipBackTimers.values()) {
-        clearTimeout(timer);
-      }
-      flipBackTimers.clear();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      clearTimers();
     };
-  }, []);
+  }, [isActive]);
 
   return (
-    <div className="px-5 pt-1 pb-6">
+    <div
+      data-tiles-active={isActive ? "true" : undefined}
+      className="px-5 pt-1 pb-6"
+    >
       <nav
         aria-label="weekly workout tiles"
         className="grid grid-cols-2 gap-2.5"
