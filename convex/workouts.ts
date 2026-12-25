@@ -115,7 +115,7 @@ async function clearUserCycleIfRolledOver(
 ): Promise<void> {
   const userWorkouts = await ctx.db
     .query("workouts")
-    .withIndex("by_user", (q) => q.eq("user", user))
+    .withIndex("by_user_and_day_and_order", (q) => q.eq("user", user))
     .take(200);
 
   if (!hasCycleRolledOver(userWorkouts, todayKey)) {
@@ -140,20 +140,10 @@ export const listByUser = query({
   },
   returns: v.array(schema.doc("workouts")),
   handler: async (ctx, args) => {
-    const items = await ctx.db
+    return await ctx.db
       .query("workouts")
-      .withIndex("by_user", (q) => q.eq("user", args.user))
+      .withIndex("by_user_and_day_and_order", (q) => q.eq("user", args.user))
       .take(200);
-
-    return items.sort((a, b) => {
-      if (a.day !== b.day) {
-        return a.day.localeCompare(b.day);
-      }
-      if (a.order !== b.order) {
-        return a.order - b.order;
-      }
-      return a._creationTime - b._creationTime;
-    });
   },
 });
 
