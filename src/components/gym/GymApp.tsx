@@ -21,11 +21,7 @@ import {
 import { DayPivotScreen } from "@/components/gym/DayPivotScreen";
 import { MetroProgressBar } from "@/components/gym/MetroProgressBar";
 import { PivotHubScreen } from "@/components/gym/PivotHubScreen";
-import {
-  type ExerciseSlot,
-  gymSearchParams,
-  type HubPivot,
-} from "@/components/gym/searchParams";
+import { gymSearchParams, type HubPivot } from "@/components/gym/searchParams";
 import {
   getDevicePreferencesSnapshot,
   getServerDevicePreferencesSnapshot,
@@ -204,7 +200,6 @@ export function GymApp() {
         {
           view: "day",
           day: nextDay,
-          exercise: null,
         },
         { history: "push" },
       );
@@ -228,7 +223,6 @@ export function GymApp() {
         {
           view: "week",
           day: null,
-          exercise: null,
         },
         { history: "replace" },
       );
@@ -249,7 +243,6 @@ export function GymApp() {
           {
             view: "schedule",
             day: targetDay,
-            exercise: null,
           },
           { history: "replace" },
         );
@@ -261,7 +254,6 @@ export function GymApp() {
       {
         view: "schedule",
         day: targetDay,
-        exercise: null,
       },
       { history: "replace" },
     );
@@ -271,18 +263,13 @@ export function GymApp() {
     void setNav(
       {
         view: nextPivot,
-        exercise: nextPivot === "today" ? nav.exercise : null,
       },
       { history: "replace" },
     );
   };
 
   const handleChangeDay = (nextDay: DayOfWeek) => {
-    void setNav({ day: nextDay, exercise: null }, { history: "replace" });
-  };
-
-  const handleChangeExercise = (nextExercise: ExerciseSlot | null) => {
-    void setNav({ exercise: nextExercise }, { history: "replace" });
+    void setNav({ day: nextDay }, { history: "replace" });
   };
 
   const handleToggleTheme = () => {
@@ -294,7 +281,7 @@ export function GymApp() {
 
   const handleSwitchUser = () => {
     const nextUser: UserProfile = activeUser === "akash" ? "achini" : "akash";
-    void setNav({ user: nextUser, exercise: null }, { history: "replace" });
+    void setNav({ user: nextUser }, { history: "replace" });
     saveDevicePreferences({ user: nextUser, theme });
   };
 
@@ -314,9 +301,7 @@ export function GymApp() {
             cycleRolledOver={cycleRolledOver}
             workouts={workouts}
             isSynced={isLiveConnected}
-            expandedExercise={nav.exercise}
             onChangeDay={handleChangeDay}
-            onChangeExercise={handleChangeExercise}
             onEditDay={navigateToScheduleDay}
             onToggleTheme={handleToggleTheme}
             onSwitchUser={handleSwitchUser}
@@ -333,12 +318,10 @@ export function GymApp() {
             cycleRolledOver={cycleRolledOver}
             workouts={workouts}
             isSynced={isLiveConnected}
-            expandedExercise={nav.exercise}
             onChangePivot={handleChangePivot}
             onSelectDay={navigateToDay}
             onChangeEditDay={handleChangeDay}
             onEditSpecificDay={navigateToScheduleDay}
-            onChangeExercise={handleChangeExercise}
             onToggleTheme={handleToggleTheme}
             onSwitchUser={handleSwitchUser}
           />

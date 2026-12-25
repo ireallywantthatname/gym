@@ -16,7 +16,6 @@ import {
   MetroAppBar,
 } from "./MetroAppBar";
 import { MetroPivotHeader, type PivotHeaderItem } from "./MetroPivotHeader";
-import type { ExerciseSlot } from "./searchParams";
 import { WorkoutChecklist } from "./WorkoutChecklist";
 
 interface DayPivotScreenProps {
@@ -27,9 +26,7 @@ interface DayPivotScreenProps {
   cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
   isSynced: boolean;
-  expandedExercise: ExerciseSlot | null;
   onChangeDay: (day: DayOfWeek) => void;
-  onChangeExercise: (exercise: ExerciseSlot | null) => void;
   onEditDay: (day: DayOfWeek) => void;
   onToggleTheme: () => void;
   onSwitchUser: () => void;
@@ -51,9 +48,7 @@ export function DayPivotScreen({
   cycleRolledOver,
   workouts,
   isSynced,
-  expandedExercise,
   onChangeDay,
-  onChangeExercise,
   onEditDay,
   onToggleTheme,
   onSwitchUser,
@@ -226,14 +221,13 @@ export function DayPivotScreen({
               className="no-scrollbar h-full w-full shrink-0 snap-center overflow-y-auto"
             >
               <WorkoutChecklist
+                user={user}
                 day={item.id}
                 todayKey={todayKey}
                 cycleRolledOver={cycleRolledOver}
                 workouts={dayWorkouts}
                 isLoading={isLoading}
                 isSynced={isSynced}
-                expandedExercise={item.id === day ? expandedExercise : null}
-                onChangeExercise={onChangeExercise}
                 onEditDay={onEditDay}
               />
             </div>

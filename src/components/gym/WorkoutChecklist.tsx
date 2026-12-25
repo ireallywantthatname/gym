@@ -11,18 +11,17 @@ import {
   hasCycleRolledOver,
   isOptimisticWorkoutId,
   isWorkoutCompletedInCycle,
+  type UserProfile,
 } from "./constants";
-import { EXERCISE_SLOTS, type ExerciseSlot } from "./searchParams";
 
 interface WorkoutChecklistProps {
+  user: UserProfile;
   day: DayOfWeek;
   todayKey: string;
   cycleRolledOver: boolean;
   workouts: readonly Doc<"workouts">[];
   isLoading: boolean;
   isSynced: boolean;
-  expandedExercise: ExerciseSlot | null;
-  onChangeExercise: (exercise: ExerciseSlot | null) => void;
   onEditDay: (day: DayOfWeek) => void;
   showDayTitle?: boolean;
 }
@@ -321,37 +320,44 @@ function WorkoutRow({
   );
 }
 
-function getExpandedWorkoutId(
-  dayWorkouts: readonly Doc<"workouts">[],
-  exercise: ExerciseSlot | null,
-): Id<"workouts"> | null {
-  if (dayWorkouts.length === 0 || exercise === "none" || exercise === null) {
-    return null;
-  }
-  const targetOrder = Number(exercise) - 1;
-  const matched = dayWorkouts.find((w) => w.order === targetOrder);
-  return matched?._id ?? null;
-}
-
 export function WorkoutChecklist({
+  user,
   day,
   todayKey,
   cycleRolledOver,
   workouts,
   isLoading,
   isSynced,
-  expandedExercise,
-  onChangeExercise,
   onEditDay,
   showDayTitle = false,
 }: WorkoutChecklistProps) {
+  const [expandedId, setExpandedId] = useState<Id<"workouts"> | null>(null);
+  const [prevScope, setPrevScope] = useState({ user, day });
+
+  if (prevScope.user !== user || prevScope.day !== day) {
+    setPrevScope({ user, day });
+    if (expandedId !== null) {
+      setExpandedId(null);
+    }
+  }
+
+  const activeExpandedId =
+    expandedId !== null && workouts.some((w) => w._id === expandedId)
+      ? expandedId
+      : null;
+
+  useEffect(() => {
+    if (expandedId !== null && activeExpandedId === null) {
+      setExpandedId(null);
+    }
+  }, [expandedId, activeExpandedId]);
+
   const dayConfig = DAY_MAP[day];
   const completedCount = workouts.filter((w) =>
     isWorkoutCompletedInCycle(w.lastCompletedDate, todayKey, cycleRolledOver),
   ).length;
   const allCompleted =
     workouts.length > 0 && completedCount === workouts.length;
-  const expandedId = getExpandedWorkoutId(workouts, expandedExercise);
 
   return (
     <div className="px-5 pb-6">
@@ -419,17 +425,11 @@ export function WorkoutChecklist({
               todayKey={todayKey}
               cycleRolledOver={cycleRolledOver}
               isSynced={isSynced}
-              isExpanded={expandedId === workout._id}
+              isExpanded={activeExpandedId === workout._id}
               onToggleExpand={() => {
-                if (expandedId === workout._id) {
-                  onChangeExercise("none");
-                  return;
-                }
-                const nextSlot =
-                  workout.order >= 0 && workout.order < 7
-                    ? EXERCISE_SLOTS[workout.order + 1]
-                    : undefined;
-                onChangeExercise(nextSlot ?? "none");
+                setExpandedId((prev) =>
+                  prev === workout._id ? null : workout._id,
+                );
               }}
             />
           ))}

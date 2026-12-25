@@ -12,7 +12,7 @@ import {
 } from "./MetroAppBar";
 import { MetroPivotHeader, type PivotHeaderItem } from "./MetroPivotHeader";
 import { ScheduleEditorPanel } from "./ScheduleEditorPanel";
-import { type ExerciseSlot, HUB_PIVOTS, type HubPivot } from "./searchParams";
+import { HUB_PIVOTS, type HubPivot } from "./searchParams";
 import { WeekLiveTiles } from "./WeekLiveTiles";
 import { WorkoutChecklist } from "./WorkoutChecklist";
 
@@ -26,12 +26,10 @@ interface PivotHubScreenProps {
   cycleRolledOver: boolean;
   workouts: Doc<"workouts">[] | undefined;
   isSynced: boolean;
-  expandedExercise: ExerciseSlot | null;
   onChangePivot: (pivot: HubPivot) => void;
   onSelectDay: (day: DayOfWeek) => void;
   onChangeEditDay: (day: DayOfWeek) => void;
   onEditSpecificDay: (day: DayOfWeek) => void;
-  onChangeExercise: (exercise: ExerciseSlot | null) => void;
   onToggleTheme: () => void;
   onSwitchUser: () => void;
 }
@@ -52,12 +50,10 @@ export function PivotHubScreen({
   cycleRolledOver,
   workouts,
   isSynced,
-  expandedExercise,
   onChangePivot,
   onSelectDay,
   onChangeEditDay,
   onEditSpecificDay,
-  onChangeExercise,
   onToggleTheme,
   onSwitchUser,
 }: PivotHubScreenProps) {
@@ -244,14 +240,13 @@ export function PivotHubScreen({
           className="no-scrollbar h-full w-full shrink-0 snap-center overflow-y-auto"
         >
           <WorkoutChecklist
+            user={user}
             day={currentDay}
             todayKey={todayKey}
             cycleRolledOver={cycleRolledOver}
             workouts={todayWorkouts}
             isLoading={isLoading}
             isSynced={isSynced}
-            expandedExercise={activePivot === "today" ? expandedExercise : null}
-            onChangeExercise={onChangeExercise}
             onEditDay={onEditSpecificDay}
             showDayTitle
           />
