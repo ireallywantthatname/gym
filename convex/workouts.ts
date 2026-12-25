@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Doc } from "./_generated/dataModel";
 import {
   internalMutation,
   type MutationCtx,
@@ -19,6 +19,11 @@ const ORDERED_DAYS = [
   "friday",
   "saturday",
 ] as const;
+
+interface CycleStateSnapshot {
+  lastScheduledDay: Doc<"workouts">["day"] | undefined;
+  cycleResetDate: string | undefined;
+}
 
 function isValidDateKey(dateKey: string | undefined): dateKey is string {
   return typeof dateKey === "string" && DATE_KEY_PATTERN.test(dateKey);
@@ -44,17 +49,32 @@ function getCycleResetDateKey(completionDateKey: string): string {
   return `${nextYear}-${nextMonth}-${nextDate}`;
 }
 
-function hasCycleRolledOver(
+function computeCycleResetDateForDay(
+  dayWorkouts: readonly Pick<Doc<"workouts">, "name" | "lastCompletedDate">[],
+): string | undefined {
+  let latestCompletionDate: string | null = null;
+  for (const workout of dayWorkouts) {
+    if (!workout.name.trim() || !isValidDateKey(workout.lastCompletedDate)) {
+      continue;
+    }
+    if (
+      latestCompletionDate === null ||
+      workout.lastCompletedDate > latestCompletionDate
+    ) {
+      latestCompletionDate = workout.lastCompletedDate;
+    }
+  }
+  return latestCompletionDate
+    ? getCycleResetDateKey(latestCompletionDate)
+    : undefined;
+}
+
+function computeCycleState(
   workouts: readonly Pick<
     Doc<"workouts">,
     "day" | "name" | "lastCompletedDate"
   >[],
-  todayKey: string,
-): boolean {
-  if (!isValidDateKey(todayKey)) {
-    return false;
-  }
-
+): CycleStateSnapshot {
   const grouped: Record<
     Doc<"workouts">["day"],
     Pick<Doc<"workouts">, "day" | "name" | "lastCompletedDate">[]
@@ -73,65 +93,146 @@ function hasCycleRolledOver(
     }
   }
 
-  let lastScheduledWorkouts:
-    | Pick<Doc<"workouts">, "day" | "name" | "lastCompletedDate">[]
-    | null = null;
-
+  let lastScheduledDay: Doc<"workouts">["day"] | undefined;
   for (const day of ORDERED_DAYS) {
     if (grouped[day].length > 0) {
-      lastScheduledWorkouts = grouped[day];
+      lastScheduledDay = day;
     }
   }
 
-  if (!lastScheduledWorkouts) {
-    return false;
+  if (!lastScheduledDay) {
+    return { lastScheduledDay: undefined, cycleResetDate: undefined };
   }
 
-  let latestCompletionDate: string | null = null;
-  for (const workout of lastScheduledWorkouts) {
-    if (!isValidDateKey(workout.lastCompletedDate)) {
-      continue;
-    }
+  return {
+    lastScheduledDay,
+    cycleResetDate: computeCycleResetDateForDay(grouped[lastScheduledDay]),
+  };
+}
+
+async function getUserCycleState(
+  ctx: MutationCtx,
+  user: Doc<"workouts">["user"],
+): Promise<Doc<"cycleStates"> | null> {
+  return await ctx.db
+    .query("cycleStates")
+    .withIndex("by_user", (q) => q.eq("user", user))
+    .unique();
+}
+
+async function writeCycleState(
+  ctx: MutationCtx,
+  user: Doc<"workouts">["user"],
+  existingState: Doc<"cycleStates"> | null,
+  nextState: CycleStateSnapshot,
+): Promise<void> {
+  if (existingState) {
     if (
-      latestCompletionDate === null ||
-      workout.lastCompletedDate > latestCompletionDate
+      existingState.lastScheduledDay === nextState.lastScheduledDay &&
+      existingState.cycleResetDate === nextState.cycleResetDate
     ) {
-      latestCompletionDate = workout.lastCompletedDate;
+      return;
     }
+    await ctx.db.patch("cycleStates", existingState._id, {
+      lastScheduledDay: nextState.lastScheduledDay,
+      cycleResetDate: nextState.cycleResetDate,
+    });
+    return;
   }
 
-  if (!latestCompletionDate) {
-    return false;
-  }
+  await ctx.db.insert("cycleStates", {
+    user,
+    lastScheduledDay: nextState.lastScheduledDay,
+    cycleResetDate: nextState.cycleResetDate,
+  });
+}
 
-  return todayKey >= getCycleResetDateKey(latestCompletionDate);
+async function syncUserCycleState(
+  ctx: MutationCtx,
+  user: Doc<"workouts">["user"],
+  existingState: Doc<"cycleStates"> | null,
+): Promise<void> {
+  const userWorkouts = await ctx.db
+    .query("workouts")
+    .withIndex("by_user_and_day_and_order", (q) => q.eq("user", user))
+    .take(200);
+  await writeCycleState(
+    ctx,
+    user,
+    existingState,
+    computeCycleState(userWorkouts),
+  );
 }
 
 async function clearUserCycleIfRolledOver(
   ctx: MutationCtx,
   user: Doc<"workouts">["user"],
   todayKey: string,
-  excludeWorkoutId?: Id<"workouts">,
-): Promise<void> {
+): Promise<Doc<"cycleStates"> | null> {
+  const cycleState = await getUserCycleState(ctx, user);
+
+  if (cycleState !== null) {
+    if (
+      !isValidDateKey(todayKey) ||
+      !isValidDateKey(cycleState.cycleResetDate) ||
+      todayKey < cycleState.cycleResetDate
+    ) {
+      return cycleState;
+    }
+
+    const userWorkouts = await ctx.db
+      .query("workouts")
+      .withIndex("by_user_and_day_and_order", (q) => q.eq("user", user))
+      .take(200);
+
+    for (const workout of userWorkouts) {
+      if (workout.lastCompletedDate !== undefined) {
+        await ctx.db.patch("workouts", workout._id, {
+          lastCompletedDate: undefined,
+        });
+      }
+    }
+
+    const nextState: CycleStateSnapshot = {
+      lastScheduledDay: computeCycleState(userWorkouts).lastScheduledDay,
+      cycleResetDate: undefined,
+    };
+    await writeCycleState(ctx, user, cycleState, nextState);
+    return {
+      ...cycleState,
+      lastScheduledDay: nextState.lastScheduledDay,
+      cycleResetDate: nextState.cycleResetDate,
+    };
+  }
+
   const userWorkouts = await ctx.db
     .query("workouts")
     .withIndex("by_user_and_day_and_order", (q) => q.eq("user", user))
     .take(200);
+  const computed = computeCycleState(userWorkouts);
+  const shouldRollOver =
+    isValidDateKey(todayKey) &&
+    isValidDateKey(computed.cycleResetDate) &&
+    todayKey >= computed.cycleResetDate;
 
-  if (!hasCycleRolledOver(userWorkouts, todayKey)) {
-    return;
-  }
-
-  for (const workout of userWorkouts) {
-    if (
-      workout._id !== excludeWorkoutId &&
-      workout.lastCompletedDate !== undefined
-    ) {
-      await ctx.db.patch("workouts", workout._id, {
-        lastCompletedDate: undefined,
-      });
+  if (shouldRollOver) {
+    for (const workout of userWorkouts) {
+      if (workout.lastCompletedDate !== undefined) {
+        await ctx.db.patch("workouts", workout._id, {
+          lastCompletedDate: undefined,
+        });
+      }
     }
   }
+
+  const finalResetDate = shouldRollOver ? undefined : computed.cycleResetDate;
+  const insertedId = await ctx.db.insert("cycleStates", {
+    user,
+    lastScheduledDay: computed.lastScheduledDay,
+    cycleResetDate: finalResetDate,
+  });
+
+  return await ctx.db.get("cycleStates", insertedId);
 }
 
 export const listByUser = query({
@@ -166,20 +267,30 @@ export const upsertWorkoutSlot = mutation({
     const trimmed = args.name.trim();
 
     if (!trimmed) {
+      if (existingInSlot.length === 0) {
+        return null;
+      }
       for (const doc of existingInSlot) {
         await ctx.db.delete("workouts", doc._id);
       }
+      const existingState = await getUserCycleState(ctx, args.user);
+      await syncUserCycleState(ctx, args.user, existingState);
       return null;
     }
 
     if (existingInSlot.length > 0) {
       const [primary, ...duplicates] = existingInSlot;
+      const wasEmpty = !primary.name.trim();
       await ctx.db.patch("workouts", primary._id, { name: trimmed });
       for (const dup of duplicates) {
         await ctx.db.delete("workouts", dup._id);
       }
+      const existingState = await getUserCycleState(ctx, args.user);
+      if (existingState === null || wasEmpty || duplicates.length > 0) {
+        await syncUserCycleState(ctx, args.user, existingState);
+      }
     } else {
-      await clearUserCycleIfRolledOver(
+      const cycleState = await clearUserCycleIfRolledOver(
         ctx,
         args.user,
         getSriLankaDateKey(Date.now()),
@@ -191,6 +302,7 @@ export const upsertWorkoutSlot = mutation({
         notes: "",
         order: args.slot,
       });
+      await syncUserCycleState(ctx, args.user, cycleState);
     }
 
     return null;
@@ -228,21 +340,127 @@ export const setCompleted = mutation({
     ) {
       throw new Error("Invalid completedDate format");
     }
+
     const existing = await ctx.db.get("workouts", args.id);
     if (!existing) {
       return null;
     }
-    if (args.completedDate !== undefined) {
-      await clearUserCycleIfRolledOver(
+
+    const cycleState = await getUserCycleState(ctx, existing.user);
+
+    if (
+      cycleState === null ||
+      (args.completedDate !== undefined &&
+        isValidDateKey(cycleState.cycleResetDate) &&
+        args.completedDate >= cycleState.cycleResetDate)
+    ) {
+      const userWorkouts = await ctx.db
+        .query("workouts")
+        .withIndex("by_user_and_day_and_order", (q) =>
+          q.eq("user", existing.user),
+        )
+        .take(200);
+
+      const preState =
+        cycleState === null ? computeCycleState(userWorkouts) : cycleState;
+      const shouldRollOver =
+        args.completedDate !== undefined &&
+        isValidDateKey(preState.cycleResetDate) &&
+        args.completedDate >= preState.cycleResetDate;
+
+      if (shouldRollOver) {
+        for (const workout of userWorkouts) {
+          if (
+            workout._id !== args.id &&
+            workout.lastCompletedDate !== undefined
+          ) {
+            await ctx.db.patch("workouts", workout._id, {
+              lastCompletedDate: undefined,
+            });
+          }
+        }
+      }
+
+      await ctx.db.patch("workouts", args.id, {
+        lastCompletedDate: args.completedDate,
+      });
+
+      const updatedWorkouts = userWorkouts.map((workout) => {
+        if (workout._id === args.id) {
+          return { ...workout, lastCompletedDate: args.completedDate };
+        }
+        if (shouldRollOver && workout.lastCompletedDate !== undefined) {
+          return { ...workout, lastCompletedDate: undefined };
+        }
+        return workout;
+      });
+
+      await writeCycleState(
         ctx,
         existing.user,
-        args.completedDate,
-        args.id,
+        cycleState,
+        computeCycleState(updatedWorkouts),
       );
+      return null;
     }
+
     await ctx.db.patch("workouts", args.id, {
       lastCompletedDate: args.completedDate,
     });
+
+    if (existing.day !== cycleState.lastScheduledDay || !existing.name.trim()) {
+      return null;
+    }
+
+    if (args.completedDate !== undefined) {
+      const candidateResetDate = getCycleResetDateKey(args.completedDate);
+      if (
+        !isValidDateKey(cycleState.cycleResetDate) ||
+        candidateResetDate > cycleState.cycleResetDate
+      ) {
+        await ctx.db.patch("cycleStates", cycleState._id, {
+          cycleResetDate: candidateResetDate,
+        });
+        return null;
+      }
+
+      if (
+        isValidDateKey(existing.lastCompletedDate) &&
+        args.completedDate < existing.lastCompletedDate
+      ) {
+        const lastDayWorkouts = await ctx.db
+          .query("workouts")
+          .withIndex("by_user_and_day_and_order", (q) =>
+            q.eq("user", existing.user).eq("day", existing.day),
+          )
+          .take(50);
+        const nextResetDate = computeCycleResetDateForDay(lastDayWorkouts);
+        if (nextResetDate !== cycleState.cycleResetDate) {
+          await ctx.db.patch("cycleStates", cycleState._id, {
+            cycleResetDate: nextResetDate,
+          });
+        }
+      }
+      return null;
+    }
+
+    if (existing.lastCompletedDate === undefined) {
+      return null;
+    }
+
+    const lastDayWorkouts = await ctx.db
+      .query("workouts")
+      .withIndex("by_user_and_day_and_order", (q) =>
+        q.eq("user", existing.user).eq("day", existing.day),
+      )
+      .take(50);
+    const nextResetDate = computeCycleResetDateForDay(lastDayWorkouts);
+    if (nextResetDate !== cycleState.cycleResetDate) {
+      await ctx.db.patch("cycleStates", cycleState._id, {
+        cycleResetDate: nextResetDate,
+      });
+    }
+
     return null;
   },
 });

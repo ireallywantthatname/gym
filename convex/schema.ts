@@ -21,4 +21,9 @@ export default defineSchema({
     order: v.number(),
     lastCompletedDate: v.optional(v.string()),
   }).index("by_user_and_day_and_order", ["user", "day", "order"]),
+  cycleStates: defineTable({
+    user: userValidator,
+    lastScheduledDay: v.optional(dayValidator),
+    cycleResetDate: v.optional(v.string()),
+  }).index("by_user", ["user"]),
 });
